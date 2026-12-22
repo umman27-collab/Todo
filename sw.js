@@ -2,7 +2,7 @@
 
 // 인터넷이 되면 항상 최신 파일을 쓰고, 안 되면 저장해 둔 파일로 연다.
 const CACHE = 'todo-v1';
-const FILES = ['./', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const FILES = ['./', 'style.css', 'app.js', 'sync.js', 'vendor/firebase.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -13,7 +13,9 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('fetch', (e) => {
   const { request } = e;
-  if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
+  const url = new URL(request.url);
+  // /__/ 는 Firebase 로그인 창이 쓰는 주소라 건드리지 않는다.
+  if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/__/')) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {

@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 로그인한 본인의 할 일만 읽고 쓸 수 있다.
+    match /users/{uid}/items/{id} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function isItem(item) {
+        return item.keys().hasOnly(['title', 'due', 'done', 'created'])
+          && item.title is string && item.title.size() > 0 && item.title.size() <= 200
+          && item.due is string && item.due.size() <= 10
+          && item.done is bool
+          && item.created is number;
+      }
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && isItem(request.resource.data);
+    }
+  }
+}
