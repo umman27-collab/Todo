@@ -9,22 +9,47 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-title" content="할 일">
-<meta name="theme-color" content="#f3f6f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111815" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#1d4637">
+<link rel="stylesheet" href="vendor/gowun-batang/400.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1 id="today"></h1>
-    <p id="summary" aria-live="polite"></p>
-  </header>
-  <form id="add">
-    <input id="title" type="text" maxlength="200" placeholder="할 일을 적어주세요" aria-label="할 일" autocomplete="off" enterkeyhint="done">
-    <button class="primary">추가</button>
-  </form>
+<header id="board">
+  <div class="inner">
+    <p id="today"></p>
+    <h1><button id="motto" type="button" title="눌러서 수정"></button></h1>
+    <form id="motto-form" hidden>
+      <textarea id="motto-text" rows="3" maxlength="200" aria-label="좌우명"></textarea>
+      <button type="button" class="plain" id="motto-cancel">취소</button>
+      <button class="primary">저장</button>
+    </form>
+  </div>
+</header>
+<main data-view="tasks">
+  <nav aria-label="보기">
+    <button type="button" data-tab="tasks">할 일 <span></span></button>
+    <button type="button" data-tab="calendar">일정 <span></span></button>
+  </nav>
   <p id="warning" role="alert" hidden></p>
-  <div id="lists"></div>
+  <div class="panels">
+    <section id="tasks" aria-label="할 일">
+      <h2 class="wide">할 일</h2>
+      <form id="add">
+        <input id="title" type="text" maxlength="200" placeholder="할 일을 적어주세요" aria-label="할 일" autocomplete="off" enterkeyhint="done">
+        <button class="primary">추가</button>
+      </form>
+      <div id="task-list"></div>
+    </section>
+    <section id="calendar" aria-label="일정">
+      <div id="month"></div>
+      <h2 id="day"></h2>
+      <form id="add-event">
+        <input id="event-title" type="text" maxlength="200" placeholder="이 날 할 일을 적어주세요" aria-label="이 날 할 일" autocomplete="off" enterkeyhint="done">
+        <button class="primary">추가</button>
+      </form>
+      <div id="event-list"></div>
+    </section>
+  </div>
   <footer id="account" hidden><span></span><button type="button" class="plain"></button></footer>
 </main>
 <div id="toast" role="status" hidden><span></span><button type="button">되돌리기</button></div>

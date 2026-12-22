@@ -1,16 +1,24 @@
 'use strict';
 
-// 할 일 하나: { id, title, due: 'YYYY-MM-DD' 또는 '', done, created: 만든 시각 }
+// 항목 하나: { id, title, due, done, created }
+// - due가 ''이면 할 일, 'YYYY-MM-DD'이면 그날의 일정이다.
+// - created는 처음에는 만든 시각이고, 순서를 바꾸면 달라지는 정렬 값이다. 할 일은 큰 값이 위에 온다.
+// - id가 'motto'인 항목은 좌우명이다.
 const KEY = 'todo.items';
 const ACCOUNT_KEY = 'todo.account'; // 지난번에 로그인해 있었는지
+const MOTTO = 'motto';
 const $ = (selector) => document.querySelector(selector);
 
 let items = load();
 let writeRemote = null; // 로그인하면 sync.js가 넣어 주는 저장 함수
 let waiting = location.protocol !== 'file:' && localStorageGet(ACCOUNT_KEY) === '1';
-let editing = null;
-let undoItems = [];
+let editing = null; // 수정 중인 항목의 id
+let dragging = false;
+let undo = null;
 let toastTimer;
+let localMotto = null; // 로그인 전에 적어 두어 계정으로 옮길 좌우명
+let selected = todayKey();
+let month = selected.slice(0, 7);
 
 function localStorageGet(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -62,14 +70,17 @@ function update(id, patch) {
 }
 
 // toISOString()은 UTC 기준이라 한국에서는 오전 9시 전에 어제 날짜가 된다.
-function todayKey() {
-  const d = new Date();
+function toKey(d) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 }
 
-function formatDate(key) {
+function todayKey() {
+  return toKey(new Date());
+}
+
+function formatDate(key, weekday = 'short') {
   const date = new Date(key + 'T00:00:00');
-  const options = { month: 'long', day: 'numeric', weekday: 'short' };
+  const options = { month: 'long', day: 'numeric', weekday };
   if (date.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
   return date.toLocaleDateString('ko-KR', options);
 }
@@ -80,60 +91,121 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+const isTask = (i) => i.id !== MOTTO && !i.due;
+const isEvent = (i) => i.id !== MOTTO && Boolean(i.due);
+const openTasks = () => items.filter((i) => isTask(i) && !i.done).sort((a, b) => b.created - a.created);
+
 function render() {
   const today = todayKey();
-  items.sort((a, b) => b.created - a.created);
-  const open = items.filter((i) => !i.done);
-  const byDue = (a, b) => a.due.localeCompare(b.due);
-  const groups = [
-    ['지난 할 일', 'late', open.filter((i) => i.due && i.due < today).sort(byDue)],
-    ['오늘', '', open.filter((i) => i.due === today)],
-    ['다가오는 일', '', open.filter((i) => i.due > today).sort(byDue)],
-    ['할 일', '', open.filter((i) => !i.due)],
-    ['완료', 'done', items.filter((i) => i.done)],
-  ];
-
   $('#today').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
-  $('#summary').textContent = waiting ? '' : open.length ? `남은 일 ${open.length}개` : items.length ? '모두 끝냈어요' : '';
+  renderMotto();
+  renderTasks();
+  renderCalendar(today);
 
-  const sections = groups.filter(([, , list]) => list.length).map(([name, className, list]) => {
-    const head = el('div', { className: 'head' }, el('h2', {}, name, el('span', {}, String(list.length))));
-    if (className === 'done') {
-      head.append(el('button', { type: 'button', className: 'plain', onclick: () => remove(list) }, '모두 삭제'));
-    }
-    return el('section', { className }, head, el('ul', {}, ...list.map((i) => row(i, today))));
+  const dueCount = items.filter((i) => isEvent(i) && !i.done && i.due <= today).length;
+  $('[data-tab=tasks] span').textContent = openTasks().length || '';
+  $('[data-tab=calendar] span').textContent = dueCount || '';
+  document.querySelectorAll('[data-tab]').forEach((tab) => {
+    tab.setAttribute('aria-pressed', String(tab.dataset.tab === $('main').dataset.view));
   });
-  if (waiting) sections.splice(0, Infinity, el('p', { className: 'empty' }, '불러오는 중이에요…'));
-  else if (!items.length) sections.push(el('p', { className: 'empty' }, '아직 할 일이 없어요. 위에 첫 번째 할 일을 적어보세요.'));
-  $('#add button').disabled = waiting;
-  $('#lists').replaceChildren(...sections);
+  document.querySelectorAll('main form .primary, #motto').forEach((b) => { b.disabled = waiting; });
 }
 
-function row(item, today) {
+// ── 좌우명 ──
+
+function renderMotto() {
+  const motto = items.find((i) => i.id === MOTTO);
+  $('#motto').textContent = motto ? motto.title : waiting ? '' : '마음에 새길 말을 적어보세요';
+  $('#motto').classList.toggle('blank', !motto);
+}
+
+function editMotto(open) {
+  $('#motto-form').hidden = !open;
+  $('#motto').hidden = open;
+  if (!open) return $('#motto').focus();
+  $('#motto-text').value = items.find((i) => i.id === MOTTO)?.title || '';
+  $('#motto-text').focus();
+}
+
+$('#motto').onclick = () => editMotto(true);
+$('#motto-cancel').onclick = () => editMotto(false);
+$('#motto-form').onkeydown = (e) => { if (e.key === 'Escape' && !e.isComposing) editMotto(false); };
+$('#motto-form').onsubmit = (e) => {
+  e.preventDefault();
+  const title = $('#motto-text').value.trim();
+  const old = items.find((i) => i.id === MOTTO);
+  if (title) commit([{ id: MOTTO, title, due: '', done: false, created: 0 }]);
+  else if (old) remove([old], '좌우명을 지웠어요');
+  editMotto(false);
+};
+
+// ── 할 일 ──
+
+function renderTasks() {
+  const open = openTasks();
+  const done = items.filter((i) => isTask(i) && i.done).sort((a, b) => b.created - a.created);
+  const parts = [];
+  if (waiting) parts.push(el('p', { className: 'empty' }, '불러오는 중이에요…'));
+  else if (open.length) parts.push(el('ul', { className: 'open' }, ...open.map((i) => row(i, open.length > 1))));
+  else parts.push(el('p', { className: 'empty' }, done.length ? '모두 끝냈어요' : '아직 할 일이 없어요. 위에 첫 번째 할 일을 적어보세요.'));
+  if (done.length) {
+    parts.push(
+      el('div', { className: 'head' }, el('h3', {}, `완료 ${done.length}`),
+        el('button', { type: 'button', className: 'plain', onclick: () => remove(done) }, '모두 삭제')),
+      el('ul', { className: 'done' }, ...done.map((i) => row(i))));
+  }
+  $('#task-list').replaceChildren(...parts);
+}
+
+function row(item, sortable = false, showDate = false) {
   if (editing === item.id) return el('li', {}, editForm(item));
 
   const check = el('input', { type: 'checkbox', checked: item.done, ariaLabel: `${item.title} 완료` });
   check.onchange = () => update(item.id, { done: check.checked });
 
   const body = el('button', { type: 'button', className: 'body', title: '눌러서 수정' }, el('b', {}, item.title));
-  if (item.due && item.due !== today) body.append(el('small', {}, formatDate(item.due)));
+  if (showDate) body.append(el('small', {}, formatDate(item.due)));
   body.onclick = () => { editing = item.id; render(); $('li form input').focus(); };
 
-  return el('li', {}, el('label', { className: 'check' }, check), body,
-    el('button', { type: 'button', className: 'plain', ariaLabel: `${item.title} 삭제`, onclick: () => remove([item]) }, '삭제'));
+  const li = el('li', { className: item.done ? 'checked' : '' }, el('label', { className: 'check' }, check), body);
+  li.dataset.id = item.id;
+  if (sortable) {
+    const handle = el('button', { type: 'button', className: 'handle', title: '끌어서 순서 바꾸기', ariaLabel: `${item.title} 순서 바꾸기. 위아래 화살표 키로 옮길 수 있어요` });
+    handle.onpointerdown = (e) => startDrag(e, li);
+    handle.onkeydown = (e) => {
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const ids = openTasks().map((i) => i.id);
+      const from = ids.indexOf(item.id);
+      if (from < 0 || !ids[from + step]) return;
+      ids.splice(from + step, 0, ...ids.splice(from, 1));
+      reorder(ids, item.id);
+      document.querySelector(`li[data-id="${CSS.escape(item.id)}"] .handle`).focus();
+    };
+    li.append(handle);
+  }
+  return li;
 }
 
 function editForm(item) {
-  const title = el('input', { type: 'text', value: item.title, maxLength: 200, ariaLabel: '할 일 수정' });
+  const title = el('input', { type: 'text', value: item.title, maxLength: 200, ariaLabel: '내용 수정' });
   const due = el('input', { type: 'date', max: '9999-12-31', value: item.due });
   const close = () => { editing = null; render(); };
-  const form = el('form', {}, title, el('label', { className: 'date' }, '할 날짜 (선택) ', due),
+  const form = el('form', {}, title, el('label', { className: 'date' }, item.due ? '날짜 ' : '일정으로 옮기기 ', due),
+    el('button', { type: 'button', className: 'plain delete', onclick: () => { editing = null; remove([item]); } }, '삭제'),
     el('button', { type: 'button', className: 'plain', onclick: close }, '취소'),
     el('button', { className: 'primary' }, '저장'));
   form.onsubmit = (e) => {
     e.preventDefault();
     if (!title.value.trim()) return title.focus();
     editing = null;
+    if (due.value && due.value !== item.due) {
+      selectDay(due.value);
+      toast(`${formatDate(due.value)} 일정으로 옮겼어요`);
+    } else if (!due.value && item.due) {
+      toast('날짜 없는 할 일로 옮겼어요');
+    }
     update(item.id, { title: title.value.trim(), due: due.value });
   };
   // 한글 조합 중에 누른 Esc는 글자 입력기가 쓰는 것이므로 무시한다.
@@ -141,45 +213,188 @@ function editForm(item) {
   return form;
 }
 
-function remove(list) {
-  undoItems = list;
-  commit([], list);
-  $('#toast span').textContent = list.length === 1 ? '할 일을 삭제했어요' : `${list.length}개를 삭제했어요`;
+// ── 순서 바꾸기 ──
+
+// ids는 새 순서. 옮긴 항목의 정렬 값만 앞뒤 항목 사이로 바꾸고, 사이에 자리가 없으면 전체를 다시 매긴다.
+function reorder(ids, movedId) {
+  const list = ids.map((id) => items.find((i) => i.id === id)).filter(Boolean);
+  const at = list.findIndex((i) => i.id === movedId);
+  if (at < 0) return render();
+  const above = list[at - 1]?.created;
+  const below = list[at + 1]?.created;
+  let created;
+  if (above === undefined) created = Math.max(Date.now(), (below ?? 0) + 1);
+  else if (below === undefined) created = above - 1000;
+  else created = (above + below) / 2;
+
+  if ((above === undefined || created < above) && (below === undefined || created > below)) {
+    commit([{ ...list[at], created }]);
+  } else {
+    const now = Date.now();
+    commit(list.map((i, index) => ({ ...i, created: now - index * 1000 })));
+  }
+}
+
+function startDrag(e, li) {
+  if (e.button || dragging) return;
+  e.preventDefault();
+  const list = li.parentNode;
+  const before = [...list.children].indexOf(li);
+  const grab = e.clientY - li.getBoundingClientRect().top;
+  dragging = true;
+  li.classList.add('dragging');
+
+  const move = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    if (ev.clientY < 70) scrollBy(0, -12);
+    else if (ev.clientY > innerHeight - 70) scrollBy(0, 12);
+    li.style.transform = '';
+    const top = ev.clientY - grab;
+    // 잡고 있는 항목을 떼었다 붙이면 터치가 끊기므로, 이웃 항목을 옮긴다.
+    for (let next; (next = li.nextElementSibling) && top > li.getBoundingClientRect().top + next.offsetHeight / 2;) li.before(next);
+    for (let prev; (prev = li.previousElementSibling) && top < li.getBoundingClientRect().top - prev.offsetHeight / 2;) li.after(prev);
+    li.style.transform = `translateY(${top - li.getBoundingClientRect().top}px)`;
+  };
+  const end = (ev) => {
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    dragging = false;
+    const rows = [...list.children];
+    if (ev.type === 'pointerup' && rows.indexOf(li) !== before) reorder(rows.map((r) => r.dataset.id), li.dataset.id);
+    else render();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+}
+
+// ── 일정 ──
+
+function selectDay(key) {
+  selected = key;
+  month = key.slice(0, key.lastIndexOf('-'));
+}
+
+function moveMonth(step) {
+  const [y, m] = month.split('-').map(Number);
+  month = toKey(new Date(y, m - 1 + step, 1)).slice(0, -3);
+  render();
+}
+
+function renderCalendar(today) {
+  const [y, m] = month.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const events = items.filter(isEvent).sort((a, b) => a.due.localeCompare(b.due) || a.created - b.created);
+  const byDay = Map.groupBy ? Map.groupBy(events, (i) => i.due) : events.reduce((map, i) => map.set(i.due, [...(map.get(i.due) || []), i]), new Map());
+
+  const nav = (label, text, onclick) => el('button', { type: 'button', className: 'plain', ariaLabel: label, onclick }, text);
+  const head = el('div', { className: 'head' }, el('h2', {}, first.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long' })),
+    el('div', {}, nav('이전 달', '‹', () => moveMonth(-1)), nav('오늘로 이동', '오늘', () => { selectDay(todayKey()); render(); }), nav('다음 달', '›', () => moveMonth(1))));
+
+  const grid = el('div', { className: 'grid' }, ...[...'일월화수목금토'].map((d) => el('span', { className: 'weekday' }, d)));
+  const days = new Date(y, m, 0).getDate();
+  for (let d = 1; d <= days; d++) {
+    const key = `${month}-${String(d).padStart(2, '0')}`;
+    const list = byDay.get(key) || [];
+    const left = list.filter((i) => !i.done).length;
+    const marks = el('span', { className: 'marks' }, ...list.slice(0, 3).map((i) => el('i', { className: i.done ? 'off' : key < today ? 'late' : '' }, i.title)));
+    if (list.length > 3) marks.append(el('em', {}, `+${list.length - 3}`));
+    const cell = el('button', {
+      type: 'button', className: 'cell',
+      ariaLabel: formatDate(key, 'long') + (list.length ? `, 일정 ${list.length}개, 남은 일정 ${left}개` : ''),
+      onclick: () => { selectDay(key); render(); $('.cell[aria-pressed=true]').focus({ preventScroll: true }); },
+    }, el('span', { className: 'num' }, String(d)), marks);
+    cell.setAttribute('aria-pressed', String(key === selected));
+    if (key === today) cell.setAttribute('aria-current', 'date');
+    if (d === 1) cell.style.gridColumnStart = first.getDay() + 1;
+    grid.append(cell);
+  }
+  $('#month').replaceChildren(head, grid);
+
+  $('#day').textContent = (selected === today ? '오늘, ' : '') + formatDate(selected, 'long');
+  const list = byDay.get(selected) || [];
+  const late = events.filter((i) => !i.done && i.due < today && i.due !== selected);
+  const parts = [list.length ? el('ul', {}, ...list.map((i) => row(i))) : el('p', { className: 'empty' }, waiting ? '불러오는 중이에요…' : '이 날은 일정이 없어요')];
+  if (late.length) parts.push(el('h3', { className: 'late' }, `지난 일정 ${late.length}`), el('ul', { className: 'late' }, ...late.map((i) => row(i, false, true))));
+  $('#event-list').replaceChildren(...parts);
+}
+
+// ── 추가, 삭제, 알림 ──
+
+function add(form, input, due) {
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const title = input.value.trim();
+    if (title && !waiting) {
+      const now = Date.now();
+      // 맨 위로 끌어 올린 항목이 있어도 새 할 일이 그 위에 오게 한다.
+      const created = due() ? now : Math.max(now, (openTasks()[0]?.created ?? 0) + 1);
+      form.reset();
+      commit([{ id: `${now}-${Math.random().toString(36).slice(2)}`, title, due: due(), done: false, created }]);
+    }
+    input.focus();
+  };
+}
+add($('#add'), $('#title'), () => '');
+add($('#add-event'), $('#event-title'), () => selected);
+
+function toast(message, onUndo = null) {
+  undo = onUndo;
+  $('#toast span').textContent = message;
+  $('#toast button').hidden = !onUndo;
   $('#toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000);
 }
 
+function remove(list, message = list.length === 1 ? '삭제했어요' : `${list.length}개를 삭제했어요`) {
+  commit([], list);
+  toast(message, () => commit(list));
+}
+
 $('#toast button').onclick = () => {
   $('#toast').hidden = true;
-  commit(undoItems);
-  undoItems = [];
+  undo?.();
+  undo = null;
 };
 
-$('#add').onsubmit = (e) => {
-  e.preventDefault();
-  const title = $('#title').value.trim();
-  if (title && !waiting) {
-    const created = Date.now();
-    const item = { id: `${created}-${Math.random().toString(36).slice(2)}`, title, due: '', done: false, created };
-    e.target.reset();
-    commit([item]);
-  }
-  $('#title').focus();
-};
+document.querySelectorAll('[data-tab]').forEach((tab) => {
+  tab.onclick = () => { $('main').dataset.view = tab.dataset.tab; editing = null; render(); };
+});
 
 // 다른 탭에서 바꾼 내용과, 자정이 지나 바뀐 날짜를 반영한다.
 addEventListener('storage', (e) => {
   if (!writeRemote && (e.key === KEY || e.key === null)) { items = load(); editing = null; render(); }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !editing) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !editing && !dragging) render(); });
 
 // 계정을 바꿀 때 앞 계정의 할 일이 되돌리기로 넘어가지 않게 한다.
 function reset() {
   editing = null;
-  undoItems = [];
+  undo = null;
   $('#toast').hidden = true;
   warn('');
+}
+
+function fingerprint(list) {
+  return JSON.stringify(list.map((i) => [i.id, i.title, i.due, i.done, i.created]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+}
+
+// 서버가 받은 것만 이 기기의 로그인 전 보관함에서 지운다.
+function forgetLocal(list) {
+  const ids = new Set(list.map((i) => i.id));
+  const rest = load().filter((i) => !ids.has(i.id));
+  if (rest.length) localStorage.setItem(KEY, JSON.stringify(rest));
+  else localStorage.removeItem(KEY);
+}
+
+function moveToAccount(list, uploaded = list) {
+  writeRemote(uploaded, []).then(() => forgetLocal(list)).catch((e) => {
+    console.error(e);
+    warn('이 기기의 내용을 계정으로 옮기지 못했어요. 이 기기에는 그대로 남아 있어요.');
+  });
 }
 
 function setAccount(email) {
@@ -198,19 +413,28 @@ window.todoApp = {
     items = [];
     setAccount(email);
     render();
-    // 로그인 전에 이 기기에 적어 둔 할 일을 계정으로 옮긴다. 서버가 받은 뒤에만 지운다.
+    // 로그인 전에 이 기기에 적어 둔 내용을 계정으로 옮긴다.
+    // 좌우명은 계정에 이미 있을 수 있어서 서버 내용을 받은 뒤 receive에서 옮긴다.
     const local = load();
-    if (local.length) {
-      write(local, []).then(() => localStorage.removeItem(KEY)).catch((e) => {
-        console.error(e);
-        warn('이 기기의 할 일을 계정으로 옮기지 못했어요. 이 기기에는 그대로 남아 있어요.');
-      });
-    }
+    localMotto = local.find((i) => i.id === MOTTO) || null;
+    const rest = local.filter((i) => i.id !== MOTTO);
+    if (rest.length) moveToAccount(rest);
   },
-  receive(list) {
+  receive(list, fromServer) {
+    // 저장 확인처럼 내용이 그대로인 알림에는 다시 그리지 않는다. 그리면 누르던 버튼이 사라진다.
+    const changed = waiting || fingerprint(list) !== fingerprint(items);
     items = list;
     waiting = false;
-    if (!editing) render(); // 수정 중이면 입력하던 글자를 지키고, 끝난 뒤 반영한다
+    if (fromServer && localMotto) {
+      const mine = localMotto;
+      const theirs = list.find((i) => i.id === MOTTO);
+      localMotto = null;
+      if (!theirs) moveToAccount([mine]);
+      else if (theirs.title === mine.title) forgetLocal([mine]);
+      // 계정의 좌우명을 덮어쓰지 않고, 이 기기에 있던 말은 할 일로 남겨 잃지 않게 한다.
+      else moveToAccount([mine], [{ ...mine, id: `${Date.now()}-motto`, created: Date.now() }]);
+    }
+    if (changed && !editing && !dragging) render(); // 수정하거나 끄는 중이면 끝난 뒤 반영한다
   },
   fail() {
     waiting = false;
@@ -220,6 +444,7 @@ window.todoApp = {
   disconnect() {
     reset();
     writeRemote = null;
+    localMotto = null;
     waiting = false;
     items = load();
     setAccount('');
