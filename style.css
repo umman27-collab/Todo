@@ -23,19 +23,30 @@ h2, h3, p, ul { margin: 0; padding: 0; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: 1rem; }
 
+/* 휴대폰: 세 화면이 옆으로 이어지고, 화면마다 따로 위아래로 움직인다 */
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+#pages {
+  flex: 1; min-height: 0; display: flex; overflow: auto hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+#pages::-webkit-scrollbar { display: none; }
+.page {
+  position: relative; flex: 0 0 100%; min-width: 0; overflow: hidden auto; padding: 1.25rem 1rem 5rem;
+  scroll-snap-align: start; scroll-snap-stop: always;
+}
+
 /* 기억할 말 칠판 */
-#board { background: var(--board); color: var(--chalk); }
-.inner, main { max-width: 64rem; margin: 0 auto; padding: 0 1rem; }
-.inner { padding-top: .75rem; padding-bottom: .75rem; }
+#board { display: flex; flex-direction: column; padding-block: .75rem 2rem; background: var(--board); color: var(--chalk); }
 #today { margin: 0; line-height: 2.75rem; font-size: 1rem; font-weight: 400; color: var(--chalk-dim); }
-#mottos { border: 0; border-radius: 0; background: none; font: 400 1.35rem/1.5 "Gowun Batang", "Nanum Myeongjo", serif; }
-#mottos[data-size=big] { font-size: clamp(1.6rem, 1.2rem + 2vw, 2.5rem); }
-#mottos[data-size=medium] { font-size: clamp(1.35rem, 1.1rem + 1.2vw, 1.8rem); }
-#mottos[data-size=small] { font-size: 1.2rem; }
+#mottos { margin-block: auto; border: 0; border-radius: 0; background: none; font: 400 1.5rem/1.5 "Gowun Batang", "Nanum Myeongjo", serif; }
+#mottos[data-size=big] { font-size: 2.1rem; }
+#mottos:empty { display: none; }
+#mottos[data-size=medium] { font-size: 1.7rem; }
+#mottos[data-size=small] { font-size: 1.35rem; }
 #mottos li { min-height: 0; }
 #mottos li + li { border-color: rgb(244 247 238 / .16); }
 #mottos li > button {
-  width: 100%; min-height: 2.75rem; padding: .4rem 0; border: 0; background: none; text-align: left;
+  width: 100%; min-height: 2.75rem; padding: .75rem 0; border: 0; background: none; text-align: left;
   white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty;
 }
 #mottos form { padding: .6rem 0; }
@@ -49,16 +60,16 @@ h3 { font-size: 1rem; }
 #board .plain:hover { color: var(--chalk); }
 #board .primary { background: var(--chalk); color: var(--board); }
 #board :focus-visible { outline-color: var(--chalk); }
-#motto-add { margin-left: -.6rem; }
+#motto-add { margin: auto; font-size: 1.2rem; }
 
-/* 화면 전환 */
-main { padding-bottom: 6rem; }
-nav { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
-nav button { min-height: 3.25rem; padding: 0; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-size: 1.1rem; font-weight: 600; }
+/* 아래 탭 */
+nav { display: flex; flex: none; padding-bottom: env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); }
+nav button { flex: 1; min-height: 3.25rem; padding: 0; border: 0; border-top: 3px solid transparent; background: none; color: var(--muted); font-weight: 600; }
 nav button[aria-pressed=true] { color: var(--text); border-color: var(--accent); }
+nav button:focus-visible { outline-offset: -3px; }
 nav span { font-weight: 400; color: var(--muted); }
 nav [data-tab=calendar] span { color: var(--late); }
-[data-view=tasks] #calendar, [data-view=calendar] #tasks, .wide { display: none; }
+.wide { display: none; }
 
 form { display: flex; flex-wrap: wrap; gap: .5rem; }
 input[type=text], input[type=date] {
@@ -74,7 +85,7 @@ input[type=text] { flex: 1; min-width: 0; }
 }
 .plain { min-height: 2.75rem; min-width: 2.75rem; padding: 0 .6rem; border: 0; background: none; color: var(--muted); border-radius: .5rem; }
 .plain:hover { color: var(--text); }
-#warning { color: var(--late); margin-bottom: 1rem; }
+#warning { flex: none; padding: .6rem 1rem; background: var(--card); color: var(--late); }
 
 /* 목록 */
 .head { display: flex; justify-content: space-between; align-items: center; }
@@ -149,7 +160,7 @@ li input[type=text] { flex-basis: 100%; }
 }
 #account button { color: var(--accent); font-weight: 600; }
 #toast {
-  position: fixed; z-index: 2; left: 50%; bottom: 1.25rem; transform: translateX(-50%);
+  position: fixed; z-index: 2; left: 50%; bottom: calc(4.25rem + env(safe-area-inset-bottom)); transform: translateX(-50%);
   display: flex; align-items: center; gap: .5rem; width: max-content; max-width: calc(100% - 2rem); min-height: 3.35rem;
   padding: .3rem 1rem; border-radius: .7rem; background: var(--text); color: var(--bg);
 }
@@ -158,9 +169,15 @@ li input[type=text] { flex-basis: 100%; }
 /* 넓은 화면: 할 일과 캘린더를 나란히 */
 @media (min-width: 52rem) {
   nav, #agenda { display: none; }
-  main { padding-top: 2rem; }
-  .panels { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: start; }
-  [data-view] #tasks, [data-view] #calendar { display: block; }
+  body { display: block; height: auto; overflow: visible; }
+  #pages {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 3rem; align-items: start;
+    max-width: 64rem; margin: 0 auto; padding: 0 1rem; overflow: visible;
+  }
+  .page { overflow: visible; padding: 2rem 0 6rem; }
+  #board { grid-column: 1 / -1; padding-block: .75rem 1.25rem; box-shadow: 0 0 0 100vmax var(--board); clip-path: inset(0 -100vmax); }
+  #motto-add { margin: 0; }
+  #toast { bottom: 1.25rem; }
   .wide { display: block; line-height: 2.75rem; margin-bottom: .5rem; }
   .cell { min-height: 4.9rem; align-items: stretch; }
   .num { align-self: center; }

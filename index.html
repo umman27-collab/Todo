@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>할 일</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23176b52'/><path d='M9 17l5 5 9-12' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
@@ -13,43 +13,40 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="board">
-  <div class="inner">
+<main id="pages">
+  <section class="page" id="board" aria-label="기억할 말">
     <h1 id="today"></h1>
     <ul id="mottos" aria-label="기억할 말"></ul>
     <button type="button" class="plain" id="motto-add">항상 기억할 말을 적어보세요</button>
-  </div>
-</header>
-<main data-view="tasks">
-  <nav aria-label="보기">
-    <button type="button" data-tab="tasks">할 일 <span></span></button>
-    <button type="button" data-tab="calendar">일정 <span></span></button>
-  </nav>
-  <p id="warning" role="alert" hidden></p>
-  <div class="panels">
-    <section id="tasks" aria-label="할 일">
-      <div id="agenda"></div>
-      <h2 class="wide">할 일</h2>
-      <form id="add">
-        <input id="title" type="text" maxlength="200" placeholder="할 일을 적어주세요" aria-label="할 일" autocomplete="off" enterkeyhint="done">
-        <button class="primary">추가</button>
-      </form>
-      <div id="task-list"></div>
-    </section>
-    <section id="calendar" aria-label="일정">
-      <div id="month"></div>
-      <h2 id="day"></h2>
-      <form id="add-event">
-        <input id="event-title" type="text" maxlength="200" placeholder="이 날 할 일을 적어주세요" aria-label="이 날 할 일" autocomplete="off" enterkeyhint="done">
-        <button class="primary">추가</button>
-      </form>
-      <div id="event-list"></div>
-      <div class="head" id="diary-head"><h3><label for="diary">일기</label></h3><span id="diary-status" role="status"></span></div>
-      <textarea id="diary" maxlength="5000" placeholder="이 날의 일기를 적어보세요. 저절로 저장돼요."></textarea>
-    </section>
-  </div>
-  <footer id="account" hidden><span></span><button type="button" class="plain"></button></footer>
+  </section>
+  <section class="page" id="tasks" aria-label="할 일">
+    <div id="agenda"></div>
+    <h2 class="wide">할 일</h2>
+    <form id="add">
+      <input id="title" type="text" maxlength="200" placeholder="할 일을 적어주세요" aria-label="할 일" autocomplete="off" enterkeyhint="done">
+      <button class="primary">추가</button>
+    </form>
+    <div id="task-list"></div>
+    <footer id="account" hidden><span></span><button type="button" class="plain"></button></footer>
+  </section>
+  <section class="page" id="calendar" aria-label="일정">
+    <div id="month"></div>
+    <h2 id="day"></h2>
+    <form id="add-event">
+      <input id="event-title" type="text" maxlength="200" placeholder="이 날 할 일을 적어주세요" aria-label="이 날 할 일" autocomplete="off" enterkeyhint="done">
+      <button class="primary">추가</button>
+    </form>
+    <div id="event-list"></div>
+    <div class="head" id="diary-head"><h3><label for="diary">일기</label></h3><span id="diary-status" role="status"></span></div>
+    <textarea id="diary" maxlength="5000" placeholder="이 날의 일기를 적어보세요. 저절로 저장돼요."></textarea>
+  </section>
 </main>
+<p id="warning" role="alert" hidden></p>
+<nav aria-label="화면">
+  <button type="button" data-tab="board" aria-pressed="true">기억할 말</button>
+  <button type="button" data-tab="tasks" aria-pressed="false">할 일 <span></span></button>
+  <button type="button" data-tab="calendar" aria-pressed="false">일정 <span></span></button>
+</nav>
 <div id="toast" role="status" hidden><span></span><button type="button">되돌리기</button></div>
 <script src="holidays.js"></script>
 <script src="app.js"></script>

@@ -145,9 +145,6 @@ function render() {
   const dueCount = items.filter((i) => isEvent(i) && !i.done && i.due <= today).length;
   $('[data-tab=tasks] span').textContent = openTasks().length || '';
   $('[data-tab=calendar] span').textContent = dueCount || '';
-  document.querySelectorAll('[data-tab]').forEach((tab) => {
-    tab.setAttribute('aria-pressed', String(tab.dataset.tab === $('main').dataset.view));
-  });
   $('main').setAttribute('aria-busy', String(waiting));
 }
 
@@ -241,11 +238,12 @@ function row(item, sortable = false, showDate = false) {
 
   const body = el('button', { type: 'button', className: 'body', title: '눌러서 수정' }, el('b', {}, item.title));
   if (showDate) body.append(el('small', {}, formatDate(item.due)));
-  body.onclick = () => { 
+  body.onclick = () => {
+    const home = li.closest('.page').id;
     editing = item.id;
     render();
-    // 오늘 일정은 할 일 탭과 캘린더에 모두 있으므로 보이는 쪽에 커서를 둔다.
-    [...document.querySelectorAll('li form input')].find((i) => i.offsetParent)?.focus();
+    // 오늘 일정은 할 일과 일정 화면에 모두 있으므로 누른 쪽에 커서를 둔다.
+    $(`#${home} li form input`)?.focus();
   };
 
   const li = el('li', { className: item.done ? 'checked' : '' }, el('label', { className: 'check' }, check), body);
@@ -327,8 +325,8 @@ function startDrag(e, li) {
 
   const move = (ev) => {
     if (ev.pointerId !== e.pointerId) return;
-    if (ev.clientY < 70) scrollBy(0, -12);
-    else if (ev.clientY > innerHeight - 70) scrollBy(0, 12);
+    if (ev.clientY < 70) scroller(li).scrollBy(0, -12);
+    else if (ev.clientY > innerHeight - 120) scroller(li).scrollBy(0, 12);
     li.style.transform = '';
     const top = ev.clientY - grab;
     // 잡고 있는 항목을 떼었다 붙이면 터치가 끊기므로, 이웃 항목을 옮긴다.
@@ -465,11 +463,11 @@ function renderDiary() {
 
 function growDiary() {
   const box = $('#diary');
-  if (!box.offsetParent) return; // 숨어 있으면 높이를 잴 수 없다
-  const top = scrollY;
+  const view = scroller(box);
+  const top = view.scrollTop;
   box.style.height = 'auto';
   box.style.height = `${box.scrollHeight + 2}px`;
-  scrollTo(0, top);
+  view.scrollTop = top;
 }
 
 $('#diary').oninput = () => {
@@ -522,8 +520,43 @@ $('#toast button').onclick = () => {
   undo = null;
 };
 
+// ── 화면 넘기기 ──
+
+// 휴대폰에서는 세 화면이 옆으로 이어져 있고, 밀거나 아래 탭을 눌러 넘긴다. 넓은 화면은 한 화면에 모두 보인다.
+const pages = $('#pages');
+const pageIds = [...pages.children].map((p) => p.id);
+let page = 0;
+
+const isWide = () => matchMedia('(min-width: 52rem)').matches;
+const scroller = (node) => (isWide() ? document.scrollingElement : node.closest('.page'));
+
+function showPage(index) {
+  page = index;
+  document.querySelectorAll('[data-tab]').forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)));
+  const color = getComputedStyle(document.documentElement).getPropertyValue(index === 0 ? '--board' : '--bg').trim();
+  $('meta[name=theme-color]').content = color;
+}
+
+pages.addEventListener('scroll', () => {
+  if (isWide()) return;
+  const index = Math.round(pages.scrollLeft / pages.clientWidth);
+  if (index !== page) showPage(index);
+}, { passive: true });
+
 document.querySelectorAll('[data-tab]').forEach((tab) => {
-  tab.onclick = () => { $('main').dataset.view = tab.dataset.tab; editing = null; render(); };
+  tab.onclick = () => {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    pages.scrollTo({ left: pageIds.indexOf(tab.dataset.tab) * pages.clientWidth, behavior: calm ? 'auto' : 'smooth' });
+  };
+});
+
+// 휴대폰을 돌리거나 창 크기가 바뀌어도 보던 화면에 머문다.
+let pagesWidth = pages.clientWidth;
+addEventListener('resize', () => {
+  if (pages.clientWidth === pagesWidth) return;
+  pagesWidth = pages.clientWidth;
+  if (!isWide()) pages.scrollTo({ left: page * pagesWidth, behavior: 'instant' });
+  growDiary();
 });
 
 // 다른 탭에서 바꾼 내용과, 자정이 지나 바뀐 날짜를 반영한다.
