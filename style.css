@@ -25,8 +25,9 @@ input[type=text], input[type=date] {
   min-height: 2.75rem; padding: .4rem .75rem; background: var(--card);
   border: 1px solid var(--line); border-radius: .6rem;
 }
-input[type=text] { flex: 1 1 100%; min-width: 0; }
-.date { flex: 1; display: flex; align-items: center; gap: .5rem; color: var(--muted); }
+input[type=text] { flex: 1; min-width: 0; }
+li input[type=text] { flex-basis: 100%; }
+.date { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
 .date input { color: var(--text); }
 .primary {
   min-height: 2.75rem; padding: 0 1.4rem; border: 0; border-radius: .6rem;

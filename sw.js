@@ -19,7 +19,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {
-      const response = await fetch(request);
+      const response = await fetch(request, { cache: 'no-cache' }); // 고친 내용이 바로 보이도록 매번 새 파일인지 확인한다
       if (response.ok) e.waitUntil(cache.put(request, response.clone()));
       return response;
     } catch (error) {

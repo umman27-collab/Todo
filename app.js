@@ -89,7 +89,7 @@ function render() {
     ['지난 할 일', 'late', open.filter((i) => i.due && i.due < today).sort(byDue)],
     ['오늘', '', open.filter((i) => i.due === today)],
     ['다가오는 일', '', open.filter((i) => i.due > today).sort(byDue)],
-    ['날짜 없음', '', open.filter((i) => !i.due)],
+    ['할 일', '', open.filter((i) => !i.due)],
     ['완료', 'done', items.filter((i) => i.done)],
   ];
 
@@ -127,7 +127,7 @@ function editForm(item) {
   const title = el('input', { type: 'text', value: item.title, maxLength: 200, ariaLabel: '할 일 수정' });
   const due = el('input', { type: 'date', max: '9999-12-31', value: item.due });
   const close = () => { editing = null; render(); };
-  const form = el('form', {}, title, el('label', { className: 'date' }, '날짜 ', due),
+  const form = el('form', {}, title, el('label', { className: 'date' }, '할 날짜 (선택) ', due),
     el('button', { type: 'button', className: 'plain', onclick: close }, '취소'),
     el('button', { className: 'primary' }, '저장'));
   form.onsubmit = (e) => {
@@ -161,7 +161,7 @@ $('#add').onsubmit = (e) => {
   const title = $('#title').value.trim();
   if (title && !waiting) {
     const created = Date.now();
-    const item = { id: `${created}-${Math.random().toString(36).slice(2)}`, title, due: $('#due').value, done: false, created };
+    const item = { id: `${created}-${Math.random().toString(36).slice(2)}`, title, due: '', done: false, created };
     e.target.reset();
     commit([item]);
   }
