@@ -40,8 +40,8 @@ function connect(user) {
   }
 
   todoApp.connect(user.email || '내 계정', write);
-  stop = onSnapshot(items,
-    (snapshot) => todoApp.receive(snapshot.docs.map((d) => ({ ...d.data(), id: d.id }))),
+  stop = onSnapshot(items, { includeMetadataChanges: true },
+    (snapshot) => todoApp.receive(snapshot.docs.map((d) => ({ ...d.data(), id: d.id })), snapshot.metadata.fromCache),
     (error) => { console.error(error); todoApp.fail(); });
 }
 

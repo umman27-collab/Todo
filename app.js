@@ -7,12 +7,19 @@
 const KEY = 'todo.items';
 const ACCOUNT_KEY = 'todo.account'; // 지난번에 로그인해 있었는지
 // - id가 'diary-'로 시작하면 due 날짜의 일기 조각이다. 자세한 것은 '일기' 부분에 있다.
+const CACHE_KEY = 'todo.cache'; // 로그인했을 때 마지막으로 본 내용. 열자마자 보여 주려고 둔다
+const QUEUE_KEY = 'todo.queue';
 const NEW_MOTTO = 'new-motto'; // 새 말을 적는 중일 때의 editing 값
 const $ = (selector) => document.querySelector(selector);
 
-let items = load();
+let items = [];
 let writeRemote = null; // 로그인하면 sync.js가 넣어 주는 저장 함수
 let waiting = location.protocol !== 'file:' && localStorageGet(ACCOUNT_KEY) === '1';
+let queue = []; // 계정에 연결되기 전에 바꾼 것. 연결되면 보낸다
+items = load(waiting ? CACHE_KEY : KEY);
+if (waiting) {
+  try { queue = JSON.parse(localStorageGet(QUEUE_KEY)) || []; } catch { /* 없던 것으로 본다 */ }
+}
 let editing = null; // 수정 중인 항목의 id
 let dragging = false;
 let undo = null;
@@ -27,9 +34,9 @@ function localStorageGet(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
-function load() {
+function load(key = KEY) {
   try {
-    return JSON.parse(localStorageGet(KEY)).filter((i) => i && i.id && i.title).map((i) => ({
+    return JSON.parse(localStorageGet(key)).filter((i) => i && i.id && i.title).map((i) => ({
       id: String(i.id),
       title: String(i.title).slice(0, 200),
       due: /^\d{4}-\d{2}-\d{2}$/.test(i.due) ? i.due : '',
@@ -51,10 +58,10 @@ function commit(changed, removed = [], draw = true) {
   const gone = new Set([...changed, ...removed].map((i) => i.id));
   items = [...items.filter((i) => !gone.has(i.id)), ...changed];
   if (writeRemote) {
-    writeRemote(changed, removed).catch((e) => {
-      console.error(e);
-      warn('연동 저장에 실패했어요. 잠시 뒤 다시 해보세요.');
-    });
+    send(changed, removed);
+  } else if (waiting) {
+    queue.push([changed, removed]);
+    saveQueue();
   } else {
     try {
       localStorage.setItem(KEY, JSON.stringify(items));
@@ -64,6 +71,28 @@ function commit(changed, removed = [], draw = true) {
     }
   }
   if (draw) render();
+}
+
+function send(changed, removed) {
+  saveCache();
+  return writeRemote(changed, removed).catch((e) => {
+    console.error(e);
+    warn('연동 저장에 실패했어요. 잠시 뒤 다시 해보세요.');
+  });
+}
+
+function saveCache() {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)); } catch { /* 없어도 느려질 뿐이다 */ }
+}
+
+function saveQueue() {
+  saveCache();
+  try {
+    if (queue.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+    else localStorage.removeItem(QUEUE_KEY);
+  } catch {
+    warn('이 브라우저에 저장하지 못했어요. 창을 닫으면 바뀐 내용이 사라질 수 있어요.');
+  }
 }
 
 function update(id, patch) {
@@ -119,7 +148,7 @@ function render() {
   document.querySelectorAll('[data-tab]').forEach((tab) => {
     tab.setAttribute('aria-pressed', String(tab.dataset.tab === $('main').dataset.view));
   });
-  document.querySelectorAll('main form .primary, #motto-add').forEach((b) => { b.disabled = waiting; });
+  $('main').setAttribute('aria-busy', String(waiting));
 }
 
 // ── 기억할 말 ──
@@ -136,7 +165,7 @@ function renderMottos() {
   $('#mottos').replaceChildren(...rows);
   $('#mottos').dataset.size = rows.length < 2 ? 'big' : rows.length < 5 ? 'medium' : 'small';
   // 적어 둔 말이 있으면 말만 보인다. 새 말은 수정 화면의 '새 말 쓰기'로 넣는다.
-  $('#motto-add').hidden = waiting || rows.length > 0;
+  $('#motto-add').hidden = (waiting && !items.length) || rows.length > 0;
 }
 
 function editMotto(id) {
@@ -192,7 +221,7 @@ function renderTasks() {
   const open = openTasks();
   const done = items.filter((i) => isTask(i) && i.done).sort((a, b) => b.created - a.created);
   const parts = [];
-  if (waiting) parts.push(el('p', { className: 'empty' }, '불러오는 중이에요…'));
+  if (waiting && !items.length) parts.push(el('p', { className: 'empty' }, '불러오는 중이에요…'));
   else if (open.length) parts.push(el('ul', { className: 'open' }, ...open.map((i) => row(i, open.length > 1))));
   else parts.push(el('p', { className: 'empty' }, done.length ? '모두 끝냈어요' : '아직 할 일이 없어요. 위에 첫 번째 할 일을 적어보세요.'));
   if (done.length) {
@@ -374,7 +403,7 @@ function renderCalendar(today) {
   $('#day').textContent = (selected === today ? '오늘, ' : '') + formatDate(selected, 'long') + holidayLabel(selected);
   const list = byDay.get(selected) || [];
   const late = events.filter((i) => !i.done && i.due < today && i.due !== selected);
-  const parts = [list.length ? el('ul', {}, ...list.map((i) => row(i))) : el('p', { className: 'empty' }, waiting ? '불러오는 중이에요…' : '이 날은 일정이 없어요')];
+  const parts = [list.length ? el('ul', {}, ...list.map((i) => row(i))) : el('p', { className: 'empty' }, waiting && !items.length ? '불러오는 중이에요…' : '이 날은 일정이 없어요')];
   if (late.length) parts.push(el('h3', { className: 'late' }, `지난 일정 ${late.length}`), el('ul', { className: 'late' }, ...late.map((i) => row(i, false, true))));
   $('#event-list').replaceChildren(...parts);
 }
@@ -426,7 +455,6 @@ function saveDiary() {
 
 function renderDiary() {
   const box = $('#diary');
-  box.disabled = waiting;
   if (diaryDay === selected && (diaryDirty || document.activeElement === box)) return;
   if (diaryDay !== selected) $('#diary-status').textContent = '';
   diaryDay = selected;
@@ -460,7 +488,7 @@ function add(form, input, due) {
   form.onsubmit = (e) => {
     e.preventDefault();
     const title = input.value.trim();
-    if (title && !waiting) {
+    if (title) {
       const now = Date.now();
       // 맨 위로 끌어 올린 항목이 있어도 새 할 일이 그 위에 오게 한다.
       const created = due() ? now : Math.max(now, (openTasks()[0]?.created ?? 0) + 1);
@@ -473,9 +501,10 @@ function add(form, input, due) {
 add($('#add'), $('#title'), () => '');
 add($('#add-event'), $('#event-title'), () => selected);
 
-function toast(message, onUndo = null) {
+function toast(message, onUndo = null, label = '되돌리기') {
   undo = onUndo;
   $('#toast span').textContent = message;
+  $('#toast button').textContent = label;
   $('#toast button').hidden = !onUndo;
   $('#toast').hidden = false;
   clearTimeout(toastTimer);
@@ -538,12 +567,21 @@ function setAccount(email) {
 // sync.js가 쓰는 연결 창구
 window.todoApp = {
   connect(email, write) {
-    reset();
+    if (!waiting) {
+      // 방금 로그인했다. 앞서 로그인해 있던 상태로 열었으면 보이던 내용과 쓰던 글을 그대로 둔다.
+      reset();
+      waiting = true;
+      items = [];
+      render();
+    }
     writeRemote = write;
-    waiting = true;
-    items = [];
     setAccount(email);
-    render();
+    // 넘긴 뒤에는 Firestore가 기기에 보관했다가 보내므로, 다음에 또 보내지 않게 비운다.
+    queue.forEach(([changed, removed]) => send(changed, removed));
+    if (queue.length) {
+      queue = [];
+      saveQueue();
+    }
     // 로그인 전에 이 기기에 적어 둔 내용을 계정으로 옮긴다.
     // 예전 id 'motto'는 계정에 있는 말을 덮어쓰지 않도록 새 id로 바꿔 저장해 둔 뒤 보낸다.
     const local = load().map((i) => (i.id === 'motto' ? { ...i, id: `motto-${Date.now()}` } : i));
@@ -555,11 +593,14 @@ window.todoApp = {
       });
     }
   },
-  receive(list) {
+  receive(list, fromCache) {
+    // 서버에 닿지 못하고 기기 보관함도 비어 있을 때 오는 빈 목록으로 보이던 내용을 지우지 않는다.
+    if (fromCache && !list.length && items.length) return;
     // 저장 확인처럼 내용이 그대로인 알림에는 다시 그리지 않는다. 그리면 누르던 버튼이 사라진다.
     const changed = waiting || fingerprint(list) !== fingerprint(items);
     items = list;
     waiting = false;
+    saveCache();
     if (changed && !editing && !dragging) render(); // 수정하거나 끄는 중이면 끝난 뒤 반영한다
   },
   fail() {
@@ -574,6 +615,14 @@ window.todoApp = {
     writeRemote = null;
     waiting = false;
     items = load();
+    // 로그인이 풀린 채 열려서 보내지 못한 것은 버리지 않고 이 기기에 남긴다.
+    const unsent = queue;
+    queue = [];
+    try {
+      localStorage.removeItem(CACHE_KEY);
+      localStorage.removeItem(QUEUE_KEY);
+    } catch { /* 저장이 막힌 브라우저 */ }
+    unsent.forEach(([changed, removed]) => commit(changed, removed, false));
     setAccount('');
     render();
   },
@@ -597,6 +646,9 @@ render();
 if (location.protocol !== 'file:') {
   import('./sync.js').catch((e) => { console.error(e); todoApp.fail(); });
   if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data === 'updated') toast('새 버전이 나왔어요', () => { saveDiary(); location.reload(); }, '새로고침');
+    });
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('오프라인 기능을 켜지 못했어요', e));
   }
 }
