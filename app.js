@@ -3,10 +3,11 @@
 // 항목 하나: { id, title, due, done, created }
 // - due가 ''이면 할 일, 'YYYY-MM-DD'이면 그날의 일정이다.
 // - created는 처음에는 만든 시각이고, 순서를 바꾸면 달라지는 정렬 값이다. 할 일은 큰 값이 위에 온다.
-// - id가 'motto'인 항목은 좌우명이다.
+// - id가 'motto-'로 시작하면 맨 위 칠판의 기억할 말이다. 하나만 적을 수 있던 때의 id는 'motto'다.
 const KEY = 'todo.items';
 const ACCOUNT_KEY = 'todo.account'; // 지난번에 로그인해 있었는지
-const MOTTO = 'motto';
+const FOLD_KEY = 'todo.fold'; // 이 기기에서 기억할 말을 접어 두었는지
+const NEW_MOTTO = 'new-motto'; // 새 말을 적는 중일 때의 editing 값
 const $ = (selector) => document.querySelector(selector);
 
 let items = load();
@@ -16,7 +17,6 @@ let editing = null; // 수정 중인 항목의 id
 let dragging = false;
 let undo = null;
 let toastTimer;
-let localMotto = null; // 로그인 전에 적어 두어 계정으로 옮길 좌우명
 let selected = todayKey();
 let month = selected.slice(0, 7);
 
@@ -91,14 +91,15 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const isTask = (i) => i.id !== MOTTO && !i.due;
-const isEvent = (i) => i.id !== MOTTO && Boolean(i.due);
+const isMotto = (i) => i.id === 'motto' || i.id.startsWith('motto-');
+const isTask = (i) => !isMotto(i) && !i.due;
+const isEvent = (i) => !isMotto(i) && Boolean(i.due);
 const openTasks = () => items.filter((i) => isTask(i) && !i.done).sort((a, b) => b.created - a.created);
 
 function render() {
   const today = todayKey();
   $('#today').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
-  renderMotto();
+  renderMottos();
   renderTasks();
   renderCalendar(today);
 
@@ -108,35 +109,59 @@ function render() {
   document.querySelectorAll('[data-tab]').forEach((tab) => {
     tab.setAttribute('aria-pressed', String(tab.dataset.tab === $('main').dataset.view));
   });
-  document.querySelectorAll('main form .primary, #motto').forEach((b) => { b.disabled = waiting; });
+  document.querySelectorAll('main form .primary, #motto-add').forEach((b) => { b.disabled = waiting; });
 }
 
-// ── 좌우명 ──
+// ── 기억할 말 ──
 
-function renderMotto() {
-  const motto = items.find((i) => i.id === MOTTO);
-  $('#motto').textContent = motto ? motto.title : waiting ? '' : '마음에 새길 말을 적어보세요';
-  $('#motto').classList.toggle('blank', !motto);
+function renderMottos() {
+  const mottos = items.filter(isMotto).sort((a, b) => a.created - b.created);
+  const folded = localStorageGet(FOLD_KEY) === '1' && mottos.length > 1;
+  const rows = (folded ? mottos.slice(0, 1) : mottos).map((i) => {
+    if (editing === i.id) return el('li', {}, mottoForm(i));
+    const button = el('button', { type: 'button', title: '눌러서 수정' }, i.title);
+    button.onclick = () => editMotto(i.id);
+    return el('li', {}, button);
+  });
+  if (editing === NEW_MOTTO) rows.push(el('li', {}, mottoForm(null)));
+  $('#mottos').replaceChildren(...rows);
+  $('#mottos').dataset.size = rows.length < 2 ? 'big' : rows.length < 5 ? 'medium' : 'small';
+  $('#motto-add').hidden = editing === NEW_MOTTO || folded;
+  $('#motto-fold').hidden = mottos.length < 2;
+  $('#motto-fold').textContent = folded ? `${mottos.length}개 모두 보기` : '접기';
+  $('#motto-fold').setAttribute('aria-expanded', String(!folded));
 }
 
-function editMotto(open) {
-  $('#motto-form').hidden = !open;
-  $('#motto').hidden = open;
-  if (!open) return $('#motto').focus();
-  $('#motto-text').value = items.find((i) => i.id === MOTTO)?.title || '';
-  $('#motto-text').focus();
+function editMotto(id) {
+  editing = id;
+  render();
+  $('#mottos textarea').focus();
 }
 
-$('#motto').onclick = () => editMotto(true);
-$('#motto-cancel').onclick = () => editMotto(false);
-$('#motto-form').onkeydown = (e) => { if (e.key === 'Escape' && !e.isComposing) editMotto(false); };
-$('#motto-form').onsubmit = (e) => {
-  e.preventDefault();
-  const title = $('#motto-text').value.trim();
-  const old = items.find((i) => i.id === MOTTO);
-  if (title) commit([{ id: MOTTO, title, due: '', done: false, created: 0 }]);
-  else if (old) remove([old], '좌우명을 지웠어요');
-  editMotto(false);
+function mottoForm(motto) {
+  const text = el('textarea', { rows: 2, maxLength: 200, value: motto?.title || '', placeholder: '항상 기억할 말을 적어주세요', ariaLabel: '기억할 말' });
+  const close = () => { editing = null; render(); };
+  const form = el('form', {}, text);
+  if (motto) form.append(el('button', { type: 'button', className: 'plain delete', onclick: () => { editing = null; remove([motto]); } }, '삭제'));
+  form.append(el('button', { type: 'button', className: 'plain', onclick: close }, '취소'), el('button', { className: 'primary' }, '저장'));
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const title = text.value.trim();
+    if (!title) return text.focus();
+    editing = null;
+    if (motto) return update(motto.id, { title });
+    const now = Date.now();
+    commit([{ id: `motto-${now}-${Math.random().toString(36).slice(2)}`, title, due: '', done: false, created: now }]);
+  };
+  form.onkeydown = (e) => { if (e.key === 'Escape' && !e.isComposing) close(); };
+  return form;
+}
+
+$('#motto-add').onclick = () => editMotto(NEW_MOTTO);
+$('#motto-fold').onclick = () => {
+  try { localStorage.setItem(FOLD_KEY, localStorageGet(FOLD_KEY) === '1' ? '0' : '1'); } catch { /* 저장이 막힌 브라우저 */ }
+  editing = null;
+  render();
 };
 
 // ── 할 일 ──
@@ -390,13 +415,6 @@ function forgetLocal(list) {
   else localStorage.removeItem(KEY);
 }
 
-function moveToAccount(list, uploaded = list) {
-  writeRemote(uploaded, []).then(() => forgetLocal(list)).catch((e) => {
-    console.error(e);
-    warn('이 기기의 내용을 계정으로 옮기지 못했어요. 이 기기에는 그대로 남아 있어요.');
-  });
-}
-
 function setAccount(email) {
   try { localStorage.setItem(ACCOUNT_KEY, email ? '1' : '0'); } catch { /* 저장이 막힌 브라우저 */ }
   $('#account').hidden = false;
@@ -414,26 +432,21 @@ window.todoApp = {
     setAccount(email);
     render();
     // 로그인 전에 이 기기에 적어 둔 내용을 계정으로 옮긴다.
-    // 좌우명은 계정에 이미 있을 수 있어서 서버 내용을 받은 뒤 receive에서 옮긴다.
-    const local = load();
-    localMotto = local.find((i) => i.id === MOTTO) || null;
-    const rest = local.filter((i) => i.id !== MOTTO);
-    if (rest.length) moveToAccount(rest);
+    // 예전 id 'motto'는 계정에 있는 말을 덮어쓰지 않도록 새 id로 바꿔 저장해 둔 뒤 보낸다.
+    const local = load().map((i) => (i.id === 'motto' ? { ...i, id: `motto-${Date.now()}` } : i));
+    if (local.length) {
+      localStorage.setItem(KEY, JSON.stringify(local));
+      write(local, []).then(() => forgetLocal(local)).catch((e) => {
+        console.error(e);
+        warn('이 기기의 내용을 계정으로 옮기지 못했어요. 이 기기에는 그대로 남아 있어요.');
+      });
+    }
   },
-  receive(list, fromServer) {
+  receive(list) {
     // 저장 확인처럼 내용이 그대로인 알림에는 다시 그리지 않는다. 그리면 누르던 버튼이 사라진다.
     const changed = waiting || fingerprint(list) !== fingerprint(items);
     items = list;
     waiting = false;
-    if (fromServer && localMotto) {
-      const mine = localMotto;
-      const theirs = list.find((i) => i.id === MOTTO);
-      localMotto = null;
-      if (!theirs) moveToAccount([mine]);
-      else if (theirs.title === mine.title) forgetLocal([mine]);
-      // 계정의 좌우명을 덮어쓰지 않고, 이 기기에 있던 말은 할 일로 남겨 잃지 않게 한다.
-      else moveToAccount([mine], [{ ...mine, id: `${Date.now()}-motto`, created: Date.now() }]);
-    }
     if (changed && !editing && !dragging) render(); // 수정하거나 끄는 중이면 끝난 뒤 반영한다
   },
   fail() {
@@ -444,7 +457,6 @@ window.todoApp = {
   disconnect() {
     reset();
     writeRemote = null;
-    localMotto = null;
     waiting = false;
     items = load();
     setAccount('');

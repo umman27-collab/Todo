@@ -16,13 +16,12 @@
 <body>
 <header id="board">
   <div class="inner">
-    <p id="today"></p>
-    <h1><button id="motto" type="button" title="눌러서 수정"></button></h1>
-    <form id="motto-form" hidden>
-      <textarea id="motto-text" rows="3" maxlength="200" aria-label="좌우명"></textarea>
-      <button type="button" class="plain" id="motto-cancel">취소</button>
-      <button class="primary">저장</button>
-    </form>
+    <div class="head">
+      <h1 id="today"></h1>
+      <button type="button" class="plain" id="motto-fold" hidden></button>
+    </div>
+    <ul id="mottos" aria-label="기억할 말"></ul>
+    <button type="button" class="plain" id="motto-add">+ 기억할 말 추가</button>
   </div>
 </header>
 <main data-view="tasks">

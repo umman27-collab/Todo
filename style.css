@@ -23,23 +23,34 @@ h2, h3, p, ul { margin: 0; padding: 0; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: 1rem; }
 
-/* 좌우명 칠판 */
+/* 기억할 말 칠판 */
 #board { background: var(--board); color: var(--chalk); }
 .inner, main { max-width: 64rem; margin: 0 auto; padding: 0 1rem; }
-.inner { padding-top: 1.25rem; padding-bottom: 1.75rem; }
-#today { color: var(--chalk-dim); }
-h1 { margin: .5rem 0 0; font-size: inherit; font-weight: 400; }
-#motto, #motto-text {
-  width: 100%; font: 400 clamp(1.6rem, 1.2rem + 2vw, 2.5rem)/1.45 "Gowun Batang", "Nanum Myeongjo", serif;
-  color: inherit; background: none; text-align: left;
+.inner { padding-top: .75rem; padding-bottom: .75rem; }
+#today { margin: 0; line-height: 2.75rem; font-size: 1rem; font-weight: 400; color: var(--chalk-dim); }
+#mottos { border: 0; border-radius: 0; background: none; font: 400 1.35rem/1.5 "Gowun Batang", "Nanum Myeongjo", serif; }
+#mottos[data-size=big] { font-size: clamp(1.6rem, 1.2rem + 2vw, 2.5rem); }
+#mottos[data-size=medium] { font-size: clamp(1.35rem, 1.1rem + 1.2vw, 1.8rem); }
+#mottos[data-size=small] { font-size: 1.2rem; }
+#mottos li { min-height: 0; }
+#mottos li + li { border-color: rgb(244 247 238 / .16); }
+#mottos li > button {
+  width: 100%; min-height: 2.75rem; padding: .4rem 0; border: 0; background: none; text-align: left;
+  white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty;
 }
-#motto { min-height: 2.75rem; padding: 0; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
-#motto.blank { color: var(--chalk-dim); }
-#motto-form { margin-top: .5rem; justify-content: flex-end; }
-#motto-text { flex: 1 1 100%; padding: .4rem .75rem; border: 1px solid var(--chalk-dim); border-radius: .6rem; resize: vertical; }
+#mottos form { padding: .6rem 0; }
+#mottos form button { font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; font-size: 1rem; }
+textarea {
+  flex: 1 1 100%; min-width: 0; padding: .4rem .75rem; background: none; resize: vertical;
+  border: 1px solid var(--chalk-dim); border-radius: .6rem;
+}
+textarea::placeholder { color: var(--chalk-dim); }
 #board .plain { color: var(--chalk-dim); }
+#board .plain:hover { color: var(--chalk); }
 #board .primary { background: var(--chalk); color: var(--board); }
 #board :focus-visible { outline-color: var(--chalk); }
+#motto-add { margin-left: -.6rem; }
+#motto-fold { margin-right: -.6rem; }
 
 /* 화면 전환 */
 main { padding-bottom: 6rem; }
