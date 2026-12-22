@@ -455,6 +455,8 @@ window.todoApp = {
     render();
   },
   disconnect() {
+    // 처음부터 로그인하지 않은 상태면 바꿀 것이 없다. 다시 그리면 그새 쓰던 글이 사라진다.
+    if (!writeRemote && !waiting) return setAccount('');
     reset();
     writeRemote = null;
     waiting = false;
