@@ -24,6 +24,7 @@ let editing = null; // 수정 중인 항목의 id
 let dragging = false;
 let undo = null;
 let toastTimer;
+let checkTimer;
 let diaryDay = null; // 일기 칸에 지금 불러와 있는 날짜
 let diaryDirty = false;
 let diaryTimer;
@@ -95,9 +96,9 @@ function saveQueue() {
   }
 }
 
-function update(id, patch) {
+function update(id, patch, draw = true) {
   const item = items.find((i) => i.id === id); // 다른 기기에서 지웠으면 없을 수 있다
-  if (item) commit([{ ...item, ...patch }]);
+  if (item) commit([{ ...item, ...patch }], [], draw);
   else render();
 }
 
@@ -234,7 +235,14 @@ function row(item, sortable = false, showDate = false) {
   if (editing === item.id) return el('li', {}, editForm(item));
 
   const check = el('input', { type: 'checkbox', checked: item.done, ariaLabel: `${item.title} 완료` });
-  check.onchange = () => update(item.id, { done: check.checked });
+  check.onchange = () => {
+    // 저장은 바로 하고, 체크되는 모습이 보인 뒤에 목록을 옮긴다.
+    check.classList.add('just');
+    li.classList.toggle('checked', check.checked);
+    update(item.id, { done: check.checked }, false);
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(() => { if (!editing && !dragging) render(); }, 450);
+  };
 
   const body = el('button', { type: 'button', className: 'body', title: '눌러서 수정' }, el('b', {}, item.title));
   if (showDate) body.append(el('small', {}, formatDate(item.due)));
