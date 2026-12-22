@@ -7,7 +7,6 @@
 const KEY = 'todo.items';
 const ACCOUNT_KEY = 'todo.account'; // 지난번에 로그인해 있었는지
 // - id가 'diary-'로 시작하면 due 날짜의 일기 조각이다. 자세한 것은 '일기' 부분에 있다.
-const FOLD_KEY = 'todo.fold'; // 이 기기에서 기억할 말을 접어 두었는지
 const NEW_MOTTO = 'new-motto'; // 새 말을 적는 중일 때의 editing 값
 const $ = (selector) => document.querySelector(selector);
 
@@ -123,8 +122,7 @@ function render() {
 
 function renderMottos() {
   const mottos = items.filter(isMotto).sort((a, b) => a.created - b.created);
-  const folded = localStorageGet(FOLD_KEY) === '1' && mottos.length > 1;
-  const rows = (folded ? mottos.slice(0, 1) : mottos).map((i) => {
+  const rows = mottos.map((i) => {
     if (editing === i.id) return el('li', {}, mottoForm(i));
     const button = el('button', { type: 'button', title: '눌러서 수정' }, i.title);
     button.onclick = () => editMotto(i.id);
@@ -133,10 +131,8 @@ function renderMottos() {
   if (editing === NEW_MOTTO) rows.push(el('li', {}, mottoForm(null)));
   $('#mottos').replaceChildren(...rows);
   $('#mottos').dataset.size = rows.length < 2 ? 'big' : rows.length < 5 ? 'medium' : 'small';
-  $('#motto-add').hidden = editing === NEW_MOTTO || folded;
-  $('#motto-fold').hidden = mottos.length < 2;
-  $('#motto-fold').textContent = folded ? `${mottos.length}개 모두 보기` : '접기';
-  $('#motto-fold').setAttribute('aria-expanded', String(!folded));
+  // 적어 둔 말이 있으면 말만 보인다. 새 말은 수정 화면의 '새 말 쓰기'로 넣는다.
+  $('#motto-add').hidden = waiting || rows.length > 0;
 }
 
 function editMotto(id) {
@@ -149,7 +145,15 @@ function mottoForm(motto) {
   const text = el('textarea', { rows: 2, maxLength: 200, value: motto?.title || '', placeholder: '항상 기억할 말을 적어주세요', ariaLabel: '기억할 말' });
   const close = () => { editing = null; render(); };
   const form = el('form', {}, text);
-  if (motto) form.append(el('button', { type: 'button', className: 'plain delete', onclick: () => { editing = null; remove([motto]); } }, '삭제'));
+  if (motto) {
+    form.append(
+      el('button', { type: 'button', className: 'plain delete', onclick: () => { editing = null; remove([motto]); } }, '삭제'),
+      el('button', { type: 'button', className: 'plain', onclick: () => {
+        const title = text.value.trim();
+        if (title && title !== motto.title) update(motto.id, { title });
+        editMotto(NEW_MOTTO);
+      } }, '새 말 쓰기'));
+  }
   form.append(el('button', { type: 'button', className: 'plain', onclick: close }, '취소'), el('button', { className: 'primary' }, '저장'));
   form.onsubmit = (e) => {
     e.preventDefault();
@@ -165,11 +169,6 @@ function mottoForm(motto) {
 }
 
 $('#motto-add').onclick = () => editMotto(NEW_MOTTO);
-$('#motto-fold').onclick = () => {
-  try { localStorage.setItem(FOLD_KEY, localStorageGet(FOLD_KEY) === '1' ? '0' : '1'); } catch { /* 저장이 막힌 브라우저 */ }
-  editing = null;
-  render();
-};
 
 // ── 할 일 ──
 

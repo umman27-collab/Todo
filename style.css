@@ -12,7 +12,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
-  margin: 0; background: var(--bg); color: var(--text); word-break: keep-all;
+  margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color: var(--text); word-break: keep-all;
   font: 1rem/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
 input, button, textarea { font: inherit; color: inherit; }
@@ -50,7 +50,6 @@ h3 { font-size: 1rem; }
 #board .primary { background: var(--chalk); color: var(--board); }
 #board :focus-visible { outline-color: var(--chalk); }
 #motto-add { margin-left: -.6rem; }
-#motto-fold { margin-right: -.6rem; }
 
 /* 화면 전환 */
 main { padding-bottom: 6rem; }
@@ -113,23 +112,25 @@ li input[type=text] { flex-basis: 100%; }
 .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: .5rem 0 1.5rem; }
 .weekday { padding-bottom: .4rem; text-align: center; font-size: .875rem; color: var(--muted); }
 .cell {
-  display: flex; flex-direction: column; align-items: center; gap: .15rem; min-width: 0; min-height: 4.5rem;
-  padding: .2rem 0 .3rem; border: 0; border-top: 1px solid var(--line); background: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-width: 0; min-height: 4.5rem;
+  padding: .2rem 3px .35rem; border: 0; border-top: 1px solid var(--line); background: none;
 }
 .weekday:nth-child(7n+1) { color: var(--late); }
 .weekday:nth-child(7) { color: var(--blue); }
-.num { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; }
+.num { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; }
 [aria-current=date] .num { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
 [aria-pressed=true] > .num { background: var(--accent); color: var(--on-accent); }
-.marks { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0 1px; font-size: .6875rem; line-height: 1.35; }
+/* 이름은 칸 안에서 두 줄까지 줄바꿈하고, 칸 사이는 띄워서 옆 날짜 글씨와 닿지 않게 한다. */
+.marks { flex: none; width: 100%; font-size: .6875rem; line-height: .95rem; letter-spacing: -.02em; }
+.marks i, .marks em { display: block; margin-top: 3px; padding: 0 2px; font-style: normal; text-align: left; }
 .marks i {
-  overflow: hidden; padding: 0 2px; border-radius: .2rem; font-style: normal; text-align: left; white-space: nowrap;
+  max-height: 1.9rem; overflow: hidden; border-radius: .2rem; word-break: break-all;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .marks i.late { background: color-mix(in srgb, var(--late) 16%, transparent); }
 .marks i.off { color: var(--muted); text-decoration: line-through; background: none; }
-.marks em { padding: 0 2px; font-style: normal; text-align: left; color: var(--muted); }
-.has-diary::after { content: "일기"; align-self: flex-start; padding: 0 3px; font-size: .6875rem; line-height: 1.35; color: var(--accent); font-weight: 600; }
+.marks em { color: var(--muted); }
+.has-diary::after { content: "일기"; flex: none; align-self: flex-start; margin-top: 3px; padding: 0 2px; font-size: .6875rem; line-height: .95rem; color: var(--accent); font-weight: 600; }
 #month .head .plain:not(:nth-child(2)) { font-size: 1.6rem; line-height: 1; }
 #day { margin-bottom: .75rem; }
 #diary-head { margin: 1.5rem 0 .5rem; }
@@ -160,6 +161,7 @@ li input[type=text] { flex-basis: 100%; }
   .wide { display: block; line-height: 2.75rem; margin-bottom: .5rem; }
   .cell { min-height: 4.9rem; align-items: stretch; }
   .num { align-self: center; }
-  .marks, .has-diary::after { font-size: .8rem; }
-  .marks i { padding: 0 .25rem; text-overflow: ellipsis; }
+  .marks, .has-diary::after { font-size: .8rem; line-height: 1.1rem; }
+  .marks i { max-height: 2.2rem; }
+  .marks i, .marks em, .has-diary::after { padding: 0 .25rem; }
 }
