@@ -142,3 +142,8 @@ addEventListener('storage', (e) => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !editing) render(); });
 
 render();
+
+// 홈 화면 설치와 오프라인 실행용. 파일을 직접 열었을 때는 지원되지 않는다.
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('오프라인 기능을 켜지 못했어요', e));
+}

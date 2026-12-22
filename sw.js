@@ -1,0 +1,29 @@
+'use strict';
+
+// 인터넷이 되면 항상 최신 파일을 쓰고, 안 되면 저장해 둔 파일로 연다.
+const CACHE = 'todo-v1';
+const FILES = ['./', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
+});
+
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener('fetch', (e) => {
+  const { request } = e;
+  if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(request);
+      if (response.ok) e.waitUntil(cache.put(request, response.clone()));
+      return response;
+    } catch (error) {
+      const saved = await cache.match(request, { ignoreSearch: true });
+      if (saved) return saved;
+      throw error;
+    }
+  })());
+});
