@@ -88,6 +88,10 @@ function formatDate(key, weekday = 'short') {
   return date.toLocaleDateString('ko-KR', options);
 }
 
+function holidayLabel(key) {
+  return HOLIDAYS.has(key) ? `, ${HOLIDAYS.get(key)}` : '';
+}
+
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
@@ -102,7 +106,7 @@ const openTasks = () => items.filter((i) => isTask(i) && !i.done).sort((a, b) =>
 
 function render() {
   const today = todayKey();
-  $('#today').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+  $('#today').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) + holidayLabel(today);
   renderMottos();
   renderAgenda(today);
   renderTasks();
@@ -351,11 +355,14 @@ function renderCalendar(today) {
     const left = list.filter((i) => !i.done).length;
     const marks = el('span', { className: 'marks' }, ...list.slice(0, 2).map((i) => el('i', { className: i.done ? 'off' : key < today ? 'late' : '' }, i.title)));
     if (list.length > 2) marks.append(el('em', {}, `+${list.length - 2}`));
+    const holiday = HOLIDAYS.get(key);
+    if (holiday) marks.prepend(el('em', { className: 'holiday' }, holiday));
+    const weekday = (first.getDay() + d - 1) % 7;
     const cell = el('button', {
       type: 'button', className: diaryDays.has(key) ? 'cell has-diary' : 'cell',
-      ariaLabel: formatDate(key, 'long') + (list.length ? `, 일정 ${list.length}개, 남은 일정 ${left}개` : '') + (diaryDays.has(key) ? ', 일기 있음' : ''),
+      ariaLabel: formatDate(key, 'long') + holidayLabel(key) + (list.length ? `, 일정 ${list.length}개, 남은 일정 ${left}개` : '') + (diaryDays.has(key) ? ', 일기 있음' : ''),
       onclick: () => { selectDay(key); render(); $('.cell[aria-pressed=true]').focus({ preventScroll: true }); },
-    }, el('span', { className: 'num' }, String(d)), marks);
+    }, el('span', { className: holiday || weekday === 0 ? 'num red' : weekday === 6 ? 'num blue' : 'num' }, String(d)), marks);
     cell.dataset.day = key;
     cell.setAttribute('aria-pressed', String(key === selected));
     if (key === today) cell.setAttribute('aria-current', 'date');
@@ -364,7 +371,7 @@ function renderCalendar(today) {
   }
   $('#month').replaceChildren(head, grid);
 
-  $('#day').textContent = (selected === today ? '오늘, ' : '') + formatDate(selected, 'long');
+  $('#day').textContent = (selected === today ? '오늘, ' : '') + formatDate(selected, 'long') + holidayLabel(selected);
   const list = byDay.get(selected) || [];
   const late = events.filter((i) => !i.done && i.due < today && i.due !== selected);
   const parts = [list.length ? el('ul', {}, ...list.map((i) => row(i))) : el('p', { className: 'empty' }, waiting ? '불러오는 중이에요…' : '이 날은 일정이 없어요')];

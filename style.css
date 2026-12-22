@@ -118,6 +118,8 @@ li input[type=text] { flex-basis: 100%; }
 .weekday:nth-child(7n+1) { color: var(--late); }
 .weekday:nth-child(7) { color: var(--blue); }
 .num { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; }
+.num.red { color: var(--late); }
+.num.blue { color: var(--blue); }
 [aria-current=date] .num { box-shadow: inset 0 0 0 2px var(--accent); font-weight: 700; }
 [aria-pressed=true] > .num { background: var(--accent); color: var(--on-accent); }
 /* 이름은 한 줄만 보인다. 넘치는 글자는 다음 줄로 보내 숨겨서, 글자가 반쯤 잘리지 않게 한다. */
@@ -130,6 +132,7 @@ li input[type=text] { flex-basis: 100%; }
 .marks i.late { background: color-mix(in srgb, var(--late) 16%, transparent); }
 .marks i.off { color: var(--muted); text-decoration: line-through; background: none; }
 .marks em { color: var(--muted); }
+.marks .holiday { height: .95rem; overflow: hidden; margin-top: 0; word-break: break-all; color: var(--late); }
 .has-diary::after { content: "일기"; flex: none; align-self: flex-start; margin-top: 3px; padding: 0 2px; font-size: .6875rem; line-height: .95rem; color: var(--accent); font-weight: 600; }
 #month .head .plain:not(:nth-child(2)) { font-size: 1.6rem; line-height: 1; }
 #day { margin-bottom: .75rem; }
@@ -162,6 +165,6 @@ li input[type=text] { flex-basis: 100%; }
   .cell { min-height: 4.9rem; align-items: stretch; }
   .num { align-self: center; }
   .marks, .has-diary::after { font-size: .8rem; line-height: 1.1rem; }
-  .marks i { height: 1.1rem; }
+  .marks i, .marks .holiday { height: 1.1rem; }
   .marks i, .marks em, .has-diary::after { padding: 0 .25rem; }
 }

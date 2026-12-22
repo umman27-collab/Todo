@@ -2,7 +2,7 @@
 
 // 인터넷이 되면 항상 최신 파일을 쓰고, 안 되면 저장해 둔 파일로 연다.
 const CACHE = 'todo-v1';
-const FILES = ['./', 'style.css', 'app.js', 'sync.js', 'vendor/firebase.js', 'manifest.webmanifest', 'icons/icon-192.png', 'vendor/gowun-batang/400.css'];
+const FILES = ['./', 'style.css', 'holidays.js', 'app.js', 'sync.js', 'vendor/firebase.js', 'manifest.webmanifest', 'icons/icon-192.png', 'vendor/gowun-batang/400.css'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
