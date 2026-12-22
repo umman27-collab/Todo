@@ -81,7 +81,9 @@ input[type=text] { flex: 1; min-width: 0; }
 .head { display: flex; justify-content: space-between; align-items: center; }
 #task-list .head { margin-top: 1.5rem; }
 #task-list, #event-list { margin-top: 1rem; }
-h3.late { margin: 1.5rem 0 .5rem; color: var(--late); }
+h3.late { color: var(--late); }
+#event-list h3, #agenda ul + h3 { margin-top: 1.5rem; }
+#event-list h3, #agenda h3 { margin-bottom: .5rem; }
 ul { list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: .8rem; }
 li { display: flex; align-items: center; min-height: 3.25rem; }
 li + li { border-top: 1px solid var(--line); }
@@ -141,7 +143,7 @@ li input[type=text] { flex-basis: 100%; }
 
 /* 넓은 화면: 할 일과 캘린더를 나란히 */
 @media (min-width: 52rem) {
-  nav { display: none; }
+  nav, #agenda { display: none; }
   main { padding-top: 2rem; }
   .panels { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: start; }
   [data-view] #tasks, [data-view] #calendar { display: block; }

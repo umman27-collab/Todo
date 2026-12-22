@@ -100,6 +100,7 @@ function render() {
   const today = todayKey();
   $('#today').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
   renderMottos();
+  renderAgenda(today);
   renderTasks();
   renderCalendar(today);
 
@@ -166,6 +167,18 @@ $('#motto-fold').onclick = () => {
 
 // ── 할 일 ──
 
+// 휴대폰에서 할 일만 봐도 놓치지 않게 지난 일정과 오늘 일정을 맨 위에 보인다. 넓은 화면은 캘린더가 옆에 있어 숨긴다.
+function renderAgenda(today) {
+  const sorted = items.filter(isEvent).sort((a, b) => a.due.localeCompare(b.due) || a.created - b.created);
+  const late = sorted.filter((i) => !i.done && i.due < today);
+  const now = sorted.filter((i) => i.due === today);
+  const parts = [];
+  if (late.length) parts.push(el('h3', { className: 'late' }, `지난 일정 ${late.length}`), el('ul', { className: 'late' }, ...late.map((i) => row(i, false, true))));
+  if (now.length) parts.push(el('h3', {}, `오늘 일정 ${now.length}`), el('ul', {}, ...now.map((i) => row(i))));
+  if (parts.length) parts.push(el('h3', {}, '할 일'));
+  $('#agenda').replaceChildren(...parts);
+}
+
 function renderTasks() {
   const open = openTasks();
   const done = items.filter((i) => isTask(i) && i.done).sort((a, b) => b.created - a.created);
@@ -190,7 +203,12 @@ function row(item, sortable = false, showDate = false) {
 
   const body = el('button', { type: 'button', className: 'body', title: '눌러서 수정' }, el('b', {}, item.title));
   if (showDate) body.append(el('small', {}, formatDate(item.due)));
-  body.onclick = () => { editing = item.id; render(); $('li form input').focus(); };
+  body.onclick = () => { 
+    editing = item.id;
+    render();
+    // 오늘 일정은 할 일 탭과 캘린더에 모두 있으므로 보이는 쪽에 커서를 둔다.
+    [...document.querySelectorAll('li form input')].find((i) => i.offsetParent)?.focus();
+  };
 
   const li = el('li', { className: item.done ? 'checked' : '' }, el('label', { className: 'check' }, check), body);
   li.dataset.id = item.id;
