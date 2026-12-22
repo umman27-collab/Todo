@@ -6,6 +6,7 @@
 // - id가 'motto-'로 시작하면 맨 위 칠판의 기억할 말이다. 하나만 적을 수 있던 때의 id는 'motto'다.
 const KEY = 'todo.items';
 const ACCOUNT_KEY = 'todo.account'; // 지난번에 로그인해 있었는지
+// - id가 'diary-'로 시작하면 due 날짜의 일기 조각이다. 자세한 것은 '일기' 부분에 있다.
 const FOLD_KEY = 'todo.fold'; // 이 기기에서 기억할 말을 접어 두었는지
 const NEW_MOTTO = 'new-motto'; // 새 말을 적는 중일 때의 editing 값
 const $ = (selector) => document.querySelector(selector);
@@ -17,6 +18,9 @@ let editing = null; // 수정 중인 항목의 id
 let dragging = false;
 let undo = null;
 let toastTimer;
+let diaryDay = null; // 일기 칸에 지금 불러와 있는 날짜
+let diaryDirty = false;
+let diaryTimer;
 let selected = todayKey();
 let month = selected.slice(0, 7);
 
@@ -44,7 +48,7 @@ function warn(message) {
 }
 
 // 바뀐 것과 지운 것을 화면에 바로 반영하고 저장한다.
-function commit(changed, removed = []) {
+function commit(changed, removed = [], draw = true) {
   const gone = new Set([...changed, ...removed].map((i) => i.id));
   items = [...items.filter((i) => !gone.has(i.id)), ...changed];
   if (writeRemote) {
@@ -60,7 +64,7 @@ function commit(changed, removed = []) {
       warn('이 브라우저에 저장하지 못했어요. 창을 닫으면 바뀐 내용이 사라질 수 있어요.');
     }
   }
-  render();
+  if (draw) render();
 }
 
 function update(id, patch) {
@@ -92,8 +96,9 @@ function el(tag, props = {}, ...children) {
 }
 
 const isMotto = (i) => i.id === 'motto' || i.id.startsWith('motto-');
-const isTask = (i) => !isMotto(i) && !i.due;
-const isEvent = (i) => !isMotto(i) && Boolean(i.due);
+const isDiary = (i) => i.id.startsWith('diary-');
+const isTask = (i) => !isMotto(i) && !isDiary(i) && !i.due;
+const isEvent = (i) => !isMotto(i) && !isDiary(i) && Boolean(i.due);
 const openTasks = () => items.filter((i) => isTask(i) && !i.done).sort((a, b) => b.created - a.created);
 
 function render() {
@@ -103,6 +108,7 @@ function render() {
   renderAgenda(today);
   renderTasks();
   renderCalendar(today);
+  renderDiary();
 
   const dueCount = items.filter((i) => isEvent(i) && !i.done && i.due <= today).length;
   $('[data-tab=tasks] span').textContent = openTasks().length || '';
@@ -316,6 +322,7 @@ function startDrag(e, li) {
 // ── 일정 ──
 
 function selectDay(key) {
+  saveDiary();
   selected = key;
   month = key.slice(0, key.lastIndexOf('-'));
 }
@@ -336,19 +343,21 @@ function renderCalendar(today) {
   const head = el('div', { className: 'head' }, el('h2', {}, first.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long' })),
     el('div', {}, nav('이전 달', '‹', () => moveMonth(-1)), nav('오늘로 이동', '오늘', () => { selectDay(todayKey()); render(); }), nav('다음 달', '›', () => moveMonth(1))));
 
+  const diaryDays = new Set(items.filter(isDiary).map((i) => i.due));
   const grid = el('div', { className: 'grid' }, ...[...'일월화수목금토'].map((d) => el('span', { className: 'weekday' }, d)));
   const days = new Date(y, m, 0).getDate();
   for (let d = 1; d <= days; d++) {
     const key = `${month}-${String(d).padStart(2, '0')}`;
     const list = byDay.get(key) || [];
     const left = list.filter((i) => !i.done).length;
-    const marks = el('span', { className: 'marks' }, ...list.slice(0, 3).map((i) => el('i', { className: i.done ? 'off' : key < today ? 'late' : '' }, i.title)));
-    if (list.length > 3) marks.append(el('em', {}, `+${list.length - 3}`));
+    const marks = el('span', { className: 'marks' }, ...list.slice(0, 2).map((i) => el('i', { className: i.done ? 'off' : key < today ? 'late' : '' }, i.title)));
+    if (list.length > 2) marks.append(el('em', {}, `+${list.length - 2}`));
     const cell = el('button', {
-      type: 'button', className: 'cell',
-      ariaLabel: formatDate(key, 'long') + (list.length ? `, 일정 ${list.length}개, 남은 일정 ${left}개` : ''),
+      type: 'button', className: diaryDays.has(key) ? 'cell has-diary' : 'cell',
+      ariaLabel: formatDate(key, 'long') + (list.length ? `, 일정 ${list.length}개, 남은 일정 ${left}개` : '') + (diaryDays.has(key) ? ', 일기 있음' : ''),
       onclick: () => { selectDay(key); render(); $('.cell[aria-pressed=true]').focus({ preventScroll: true }); },
     }, el('span', { className: 'num' }, String(d)), marks);
+    cell.dataset.day = key;
     cell.setAttribute('aria-pressed', String(key === selected));
     if (key === today) cell.setAttribute('aria-current', 'date');
     if (d === 1) cell.style.gridColumnStart = first.getDay() + 1;
@@ -363,6 +372,81 @@ function renderCalendar(today) {
   if (late.length) parts.push(el('h3', { className: 'late' }, `지난 일정 ${late.length}`), el('ul', { className: 'late' }, ...late.map((i) => row(i, false, true))));
   $('#event-list').replaceChildren(...parts);
 }
+
+// ── 일기 ──
+
+// 항목 하나에는 200자까지만 저장할 수 있어서(firestore.rules) 일기를 여러 조각으로 나눠 저장한다.
+// 조각의 id는 diary-날짜-글번호-순서이고, 한 번에 저장한 조각은 created가 같다.
+// 로그인 전에 쓴 일기를 계정으로 옮기면 한 날짜에 글이 둘일 수 있다. 이때는 이어서 보여 주고, 고치면 하나로 합친다.
+const PIECE = 200;
+
+function diaryPieces(day) {
+  return items.filter((i) => isDiary(i) && i.due === day).map((i) => {
+    const [entry, order] = i.id.split('-').slice(-2);
+    return { ...i, entry, order: Number(order) };
+  }).sort((a, b) => a.entry - b.entry || a.order - b.order);
+}
+
+function readDiary(day) {
+  const pieces = diaryPieces(day);
+  return pieces.filter((p) => p.order === 0).map((first) => pieces
+    // 두 기기가 동시에 저장해 섞인 옛 조각은 버린다.
+    .filter((p) => p.entry === first.entry && p.created === first.created)
+    .map((p) => p.title).join('')).join('\n\n');
+}
+
+function saveDiary() {
+  clearTimeout(diaryTimer);
+  if (!diaryDirty) return;
+  diaryDirty = false;
+  const text = $('#diary').value;
+  const old = diaryPieces(diaryDay);
+  const now = Date.now();
+  const entry = old[0]?.entry || now;
+  const pieces = [];
+  for (let start = 0; text.trim() && start < text.length;) {
+    let end = Math.min(start + PIECE, text.length);
+    // 이모지처럼 두 칸을 쓰는 글자의 가운데를 자르지 않는다.
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    pieces.push({ id: `diary-${diaryDay}-${entry}-${pieces.length}`, title: text.slice(start, end), due: diaryDay, done: false, created: now });
+    start = end;
+  }
+  const kept = new Set(pieces.map((p) => p.id));
+  // 다시 그리면 누르던 버튼이 사라지므로, 저장만 하고 달력의 일기 표시만 바꾼다.
+  commit(pieces, old.filter((p) => !kept.has(p.id)), false);
+  $(`.cell[data-day="${diaryDay}"]`)?.classList.toggle('has-diary', pieces.length > 0);
+  $('#diary-status').textContent = $('#warning').hidden ? '저장했어요' : '';
+}
+
+function renderDiary() {
+  const box = $('#diary');
+  box.disabled = waiting;
+  if (diaryDay === selected && (diaryDirty || document.activeElement === box)) return;
+  if (diaryDay !== selected) $('#diary-status').textContent = '';
+  diaryDay = selected;
+  const text = readDiary(selected);
+  if (box.value !== text) box.value = text;
+  growDiary();
+}
+
+function growDiary() {
+  const box = $('#diary');
+  if (!box.offsetParent) return; // 숨어 있으면 높이를 잴 수 없다
+  const top = scrollY;
+  box.style.height = 'auto';
+  box.style.height = `${box.scrollHeight + 2}px`;
+  scrollTo(0, top);
+}
+
+$('#diary').oninput = () => {
+  diaryDirty = true;
+  $('#diary-status').textContent = '';
+  growDiary();
+  clearTimeout(diaryTimer);
+  diaryTimer = setTimeout(saveDiary, 800);
+};
+$('#diary').onblur = saveDiary;
+addEventListener('pagehide', saveDiary);
 
 // ── 추가, 삭제, 알림 ──
 
@@ -411,10 +495,15 @@ document.querySelectorAll('[data-tab]').forEach((tab) => {
 addEventListener('storage', (e) => {
   if (!writeRemote && (e.key === KEY || e.key === null)) { items = load(); editing = null; render(); }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !editing && !dragging) render(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveDiary();
+  else if (!editing && !dragging) render();
+});
 
 // 계정을 바꿀 때 앞 계정의 할 일이 되돌리기로 넘어가지 않게 한다.
 function reset() {
+  saveDiary();
+  diaryDay = null;
   editing = null;
   undo = null;
   $('#toast').hidden = true;
@@ -487,6 +576,7 @@ window.todoApp = {
 $('#account button').onclick = async () => {
   warn('');
   try {
+    saveDiary();
     await (writeRemote ? todoApp.signOut() : todoApp.signIn());
   } catch (e) {
     if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
