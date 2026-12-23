@@ -17,7 +17,7 @@ body {
   margin: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); color: var(--text); word-break: keep-all;
   font: 1rem/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
 }
-input, button, textarea { font: inherit; color: inherit; }
+input, button, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -74,13 +74,13 @@ nav [data-tab=calendar] span { color: var(--late); }
 .wide { display: none; }
 
 form { display: flex; flex-wrap: wrap; gap: .5rem; }
-input[type=text], input[type=date] {
+input[type=text], input[type=date], select {
   min-height: 2.75rem; padding: .4rem .75rem; background: var(--card);
   border: 1px solid var(--line); border-radius: .6rem;
 }
 input[type=text] { flex: 1; min-width: 0; }
 .date { flex-basis: 100%; display: flex; align-items: center; gap: .5rem; color: var(--muted); }
-.date input { color: var(--text); }
+.date input, .date select { color: var(--text); }
 .primary {
   min-height: 2.75rem; padding: 0 1.3rem; border: 0; border-radius: .6rem;
   background: var(--accent); color: var(--on-accent); font-weight: 600;
@@ -116,7 +116,8 @@ li + li { border-top: 1px solid var(--line); }
   text-align: left; overflow-wrap: anywhere; border-radius: .4rem;
 }
 .body b { font-weight: 400; }
-.body small { display: block; color: var(--late); }
+.body small { display: block; color: var(--muted); }
+.late .body small { color: var(--late); }
 .body b { transition: color .18s; }
 .checked b { color: var(--muted); text-decoration: line-through 1px var(--ring); }
 .handle {
@@ -154,6 +155,7 @@ li input[type=text] { flex-basis: 100%; }
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .marks i.late { background: color-mix(in srgb, var(--late) 16%, transparent); }
+.marks i.missed { color: var(--muted); }
 .marks i.off { color: var(--muted); text-decoration: line-through; background: none; }
 .marks em { color: var(--muted); }
 .marks .holiday { height: .95rem; overflow: hidden; margin-top: 0; word-break: break-all; color: var(--late); }
