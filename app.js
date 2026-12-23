@@ -6,6 +6,7 @@
 // - id가 'motto-'로 시작하면 맨 위 칠판의 기억할 말이다. 하나만 적을 수 있던 때의 id는 'motto'다.
 const KEY = 'todo.items';
 const ACCOUNT_KEY = 'todo.account'; // 지난번에 로그인해 있었는지
+// - id가 'info-'로 시작하면 체크하지 않고 알고만 있으면 되는 일정(알아둘 일)이다.
 // - id가 'repeat-', 'occ-', 'skip-'으로 시작하면 반복 일정이다. 자세한 것은 '반복 일정' 부분에 있다.
 // - id가 'diary-'로 시작하면 due 날짜의 일기 조각이다. 자세한 것은 '일기' 부분에 있다.
 const CACHE_KEY = 'todo.cache'; // 로그인했을 때 마지막으로 본 내용. 열자마자 보여 주려고 둔다
@@ -134,6 +135,8 @@ const isDiary = (i) => i.id.startsWith('diary-');
 const isRepeat = (i) => /^(repeat|occ|skip)-/.test(i.id);
 const isTask = (i) => !isMotto(i) && !isDiary(i) && !i.due;
 const isEvent = (i) => !isMotto(i) && !isDiary(i) && !isRepeat(i) && Boolean(i.due); // 한 번짜리 일정
+// 알아둘 일인지. 반복 일정은 반복 정보에 들어 있다.
+const isInfo = (i) => (i.series ? i.series.info : i.id.startsWith('info-'));
 const openTasks = () => items.filter((i) => isTask(i) && !i.done).sort((a, b) => b.created - a.created);
 
 function render() {
@@ -146,7 +149,7 @@ function render() {
   renderCalendar(today);
   renderDiary();
 
-  const dueCount = lateEvents(today).length + eventsOn(today).filter((i) => !i.done).length;
+  const dueCount = lateEvents(today).length + eventsOn(today).filter((i) => !i.done && !isInfo(i)).length;
   $('[data-tab=tasks] span').textContent = openTasks().length || '';
   $('[data-tab=calendar] span').textContent = dueCount || '';
   $('main').setAttribute('aria-busy', String(waiting));
@@ -258,7 +261,10 @@ function row(item, sortable = false, showDate = false) {
     $(`#${home} li form input`)?.focus();
   };
 
-  const li = el('li', { className: item.done ? 'checked' : '' }, el('label', { className: 'check' }, check), body);
+  const info = isInfo(item);
+  if (info) body.prepend(el('span', { className: 'sr' }, '알아둘 일: '));
+  const li = el('li', { className: item.done ? 'checked' : info ? 'info' : '' },
+    info ? el('span', { className: 'dot' }) : el('label', { className: 'check' }, check), body);
   li.dataset.id = item.id;
   if (sortable) {
     const handle = el('button', { type: 'button', className: 'handle', title: '끌어서 순서 바꾸기', ariaLabel: `${item.title} 순서 바꾸기. 위아래 화살표 키로 옮길 수 있어요` });
@@ -284,8 +290,9 @@ function editForm(item) {
   const due = el('input', { type: 'date', max: '9999-12-31', value: item.due });
   const close = () => { editing = null; render(); };
   const { series } = item;
-  const repeat = el('select');
-  const repeatRow = el('label', { className: 'date' }, '반복 ', repeat);
+  const kind = kindPicker(isInfo(item));
+  const repeat = el('select', { ariaLabel: '반복' });
+  const repeatRow = el('div', { className: 'options' }, kind.node, repeat);
   const showRepeat = () => {
     fillRepeat(repeat, due.value || item.due || todayKey());
     repeatRow.hidden = !due.value;
@@ -307,7 +314,13 @@ function editForm(item) {
     if (!title.value.trim()) return title.focus();
     editing = null;
     const freq = due.value ? repeat.value : '';
-    if (series || freq) return saveRepeat(item, title.value.trim(), due.value, freq);
+    const info = Boolean(due.value) && kind.isInfo();
+    if (series || freq) return saveRepeat(item, title.value.trim(), due.value, freq, info);
+    if (info !== isInfo(item)) {
+      if (due.value && due.value !== item.due) selectDay(due.value);
+      const message = !due.value ? '날짜 없는 할 일로 옮겼어요' : info ? '알아둘 일로 바꿨어요' : '할 일로 바꿨어요';
+      return change([newItem(title.value.trim(), due.value, info, item)], items.filter((i) => i.id === item.id), message);
+    }
     if (due.value && due.value !== item.due) {
       selectDay(due.value);
       toast(`${formatDate(due.value)} 일정으로 옮겼어요`);
@@ -408,8 +421,8 @@ function renderCalendar(today) {
   for (let d = 1; d <= days; d++) {
     const key = `${month}-${String(d).padStart(2, '0')}`;
     const list = eventsOn(key);
-    const left = list.filter((i) => !i.done).length;
-    const marks = el('span', { className: 'marks' }, ...list.slice(0, 2).map((i) => el('i', { className: i.done ? 'off' : lateIds.has(i.id) ? 'late' : key < today ? 'missed' : '' }, i.title)));
+    const left = list.filter((i) => !i.done && !isInfo(i)).length;
+    const marks = el('span', { className: 'marks' }, ...list.slice(0, 2).map((i) => el('i', { className: isInfo(i) ? 'info' : i.done ? 'off' : lateIds.has(i.id) ? 'late' : key < today ? 'missed' : '' }, i.title)));
     if (list.length > 2) marks.append(el('em', {}, `+${list.length - 2}`));
     const holiday = HOLIDAYS.get(key);
     if (holiday) marks.prepend(el('em', { className: 'holiday' }, holiday));
@@ -439,7 +452,7 @@ function renderCalendar(today) {
 // ── 반복 일정 ──
 
 // firestore.rules가 정한 항목 모양을 그대로 쓰려고 반복 정보는 id에 담는다.
-// - repeat-주기-끝날짜-열쇠: 반복 일정 하나. due가 시작하는 날이고, 끝날짜가 0이면 계속된다.
+// - repeat-주기-끝날짜-열쇠: 반복 일정 하나. 알아둘 일이면 주기 뒤에 i를 붙인다(예: wi). due가 시작하는 날이고, 끝날짜가 0이면 계속된다.
 // - occ-열쇠-날짜: 그날 것을 완료했다는 표시
 // - skip-열쇠-날짜: 그날 것만 지웠다는 표시
 // 날마다 보이는 일정은 저장하지 않고, 이 셋으로 그때그때 만든다.
@@ -460,8 +473,8 @@ function readBook() {
       if (!book.single.has(i.due)) book.single.set(i.due, []);
       book.single.get(i.due).push(i);
     } else if (i.id.startsWith('repeat-')) {
-      const [, freq, end, key] = i.id.split('-');
-      book.series.push({ ...i, freq, end: end === '0' ? '' : `${end.slice(0, 4)}-${end.slice(4, 6)}-${end.slice(6)}`, key });
+      const [, code, end, key] = i.id.split('-');
+      book.series.push({ ...i, code, freq: code[0], info: code[1] === 'i', end: end === '0' ? '' : `${end.slice(0, 4)}-${end.slice(4, 6)}-${end.slice(6)}`, key });
     } else if (isRepeat(i)) {
       book.marks.add(i.id);
     }
@@ -483,7 +496,7 @@ function occursOn(s, key) {
 
 function occurrence(s, key) {
   const id = `occ-${s.key}-${compact(key)}`;
-  return { id, title: s.title, due: key, done: book.marks.has(id), created: s.created, series: s };
+  return { id, title: s.title, due: key, done: !s.info && book.marks.has(id), created: s.created, series: s };
 }
 
 const isSkipped = (s, key) => book.marks.has(`skip-${s.key}-${compact(key)}`);
@@ -492,15 +505,15 @@ function eventsOn(key) {
   return [
     ...(book.single.get(key) || []),
     ...book.series.filter((s) => occursOn(s, key) && !isSkipped(s, key)).map((s) => occurrence(s, key)),
-  ].sort((a, b) => a.created - b.created);
+  ].sort((a, b) => isInfo(a) - isInfo(b) || a.created - b.created);
 }
 
 // 반복 일정을 여러 번 걸러도 목록이 쌓이지 않게, 오늘 것이 없을 때 가장 최근 것 하나만 지난 일정으로 본다.
 function lateEvents(today) {
   const late = [];
-  for (const [key, list] of book.single) if (key < today) late.push(...list.filter((i) => !i.done));
+  for (const [key, list] of book.single) if (key < today) late.push(...list.filter((i) => !i.done && !isInfo(i)));
   for (const s of book.series) {
-    if (occursOn(s, today)) continue;
+    if (s.info || occursOn(s, today)) continue;
     let key = addDays(today, -1);
     if (s.end && s.end < key) key = s.end;
     for (let n = 0; n < 366 && key >= s.due && !occursOn(s, key); n++) key = addDays(key, -1);
@@ -524,13 +537,32 @@ function repeatName(freq, key) {
 
 function fillRepeat(select, key) {
   const { value } = select;
-  select.replaceChildren(new Option('안 함', ''), ...['d', 'k', 'w', 'm', 'y'].map((f) => new Option(repeatName(f, key), f)));
+  select.replaceChildren(new Option('반복 안 함', ''), ...['d', 'k', 'w', 'm', 'y'].map((f) => new Option(repeatName(f, key), f)));
   select.value = value;
 }
 
-function newSeries(title, due, freq, created = Date.now()) {
+// '할 일'과 '알아둘 일' 중에 고르는 단추
+let pickers = 0;
+function kindPicker(info) {
+  const name = `kind-${pickers++}`;
+  const [todo, know] = [false, true].map((v) => el('input', { type: 'radio', name, defaultChecked: v === info }));
+  const node = el('div', { className: 'kind' }, el('label', {}, todo, el('span', {}, '할 일')), el('label', {}, know, el('span', {}, '알아둘 일')));
+  node.setAttribute('role', 'radiogroup');
+  node.setAttribute('aria-label', '종류');
+  return { node, isInfo: () => know.checked };
+}
+
+function newItem(title, due, info = false, from = {}) {
+  const now = Date.now();
+  return {
+    id: `${info ? 'info-' : ''}${now}-${Math.random().toString(36).slice(2)}`, title, due,
+    done: !info && Boolean(from.done), created: from.created ?? now,
+  };
+}
+
+function newSeries(title, due, freq, info, created = Date.now()) {
   const key = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  return { id: `repeat-${freq}-0-${key}`, title, due, done: false, created };
+  return { id: `repeat-${freq}${info ? 'i' : ''}-0-${key}`, title, due, done: false, created };
 }
 
 const occMark = (key, date, title) => ({ id: `occ-${key}-${compact(date)}`, title, due: date, done: true, created: Date.now() });
@@ -560,7 +592,7 @@ function skipOccurrence(item) {
 function cutSeries(s, date) {
   const saved = items.find((i) => i.id === s.id);
   const removed = items.filter((i) => i.id === s.id || (i.due >= date && (i.id.startsWith(`occ-${s.key}-`) || i.id.startsWith(`skip-${s.key}-`))));
-  const changed = saved && date > s.due ? [{ ...saved, id: `repeat-${s.freq}-${compact(addDays(date, -1))}-${s.key}` }] : [];
+  const changed = saved && date > s.due ? [{ ...saved, id: `repeat-${s.code}-${compact(addDays(date, -1))}-${s.key}` }] : [];
   return { changed, removed: removed.filter((i) => i.id !== changed[0]?.id) };
 }
 
@@ -569,22 +601,24 @@ function endSeries(item) {
   change(changed, removed, `${formatDate(item.due)}부터 모두 삭제했어요`);
 }
 
-function saveRepeat(item, title, due, freq) {
+function saveRepeat(item, title, due, freq, info) {
   const s = item.series;
   if (s && due === item.due && freq === s.freq) {
     const saved = items.find((i) => i.id === s.id); // 다른 기기에서 지웠으면 없을 수 있다
-    return saved ? commit([{ ...saved, title }]) : render();
+    if (!saved) return render();
+    const id = saved.id.replace(/^repeat-[a-z]+/, `repeat-${freq}${info ? 'i' : ''}`);
+    return commit([{ ...saved, id, title }], id === saved.id ? [] : [saved]);
   }
   if (due !== item.due) selectDay(due);
   // 주기나 날짜를 바꾸면 이 날 전까지는 그대로 두고, 이 날부터 새로 시작한다.
   const { changed, removed } = s ? cutSeries(s, item.due) : { changed: [], removed: items.filter((i) => i.id === item.id) };
   if (freq) {
-    const next = newSeries(title, due, freq, item.created);
+    const next = newSeries(title, due, freq, info, item.created);
     changed.push(next);
-    if (item.done) changed.push(occMark(next.id.split('-')[3], due, title));
+    if (item.done && !info) changed.push(occMark(next.id.split('-')[3], due, title));
     change(changed, removed, `${repeatName(freq, due)} 반복해요`);
   } else {
-    changed.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, title, due, done: item.done, created: item.created });
+    changed.push(newItem(title, due, info, item));
     change(changed, removed, `${formatDate(due)}부터 반복하지 않아요`);
   }
 }
@@ -665,7 +699,7 @@ addEventListener('pagehide', saveDiary);
 
 // ── 추가, 삭제, 알림 ──
 
-function add(form, input, due, repeat = null) {
+function add(form, input, due, repeat = null, kind = null) {
   form.onsubmit = (e) => {
     e.preventDefault();
     const title = input.value.trim();
@@ -674,15 +708,18 @@ function add(form, input, due, repeat = null) {
       // 맨 위로 끌어 올린 항목이 있어도 새 할 일이 그 위에 오게 한다.
       const created = due() ? now : Math.max(now, (openTasks()[0]?.created ?? 0) + 1);
       const freq = repeat?.value;
+      const info = Boolean(kind?.isInfo());
       form.reset();
-      if (freq) return change([newSeries(title, due(), freq)], [], `${repeatName(freq, due())} 반복해요`);
-      commit([{ id: `${now}-${Math.random().toString(36).slice(2)}`, title, due: due(), done: false, created }]);
+      if (freq) return change([newSeries(title, due(), freq, info)], [], `${repeatName(freq, due())} 반복해요`);
+      commit([newItem(title, due(), info, { created })]);
     }
     input.focus();
   };
 }
 add($('#add'), $('#title'), () => '');
-add($('#add-event'), $('#event-title'), () => selected, $('#event-repeat'));
+const eventKind = kindPicker(false);
+$('#event-options').append(eventKind.node, el('select', { id: 'event-repeat', ariaLabel: '반복' }));
+add($('#add-event'), $('#event-title'), () => selected, $('#event-repeat'), eventKind);
 
 function toast(message, onUndo = null, label = '되돌리기') {
   undo = onUndo;

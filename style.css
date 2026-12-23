@@ -80,6 +80,14 @@ input[type=text], input[type=date], select {
 }
 input[type=text] { flex: 1; min-width: 0; }
 .date { flex-basis: 100%; display: flex; align-items: center; gap: .5rem; color: var(--muted); }
+.options { flex: 1 1 100%; display: flex; gap: .5rem; min-width: 0; }
+.options select { flex: 1; min-width: 0; }
+.kind { display: flex; flex: none; padding: 3px; background: color-mix(in srgb, var(--muted) 14%, transparent); border-radius: .6rem; }
+.kind label { position: relative; display: grid; cursor: pointer; }
+.kind input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.kind span { display: grid; place-items: center; min-height: 2.4rem; padding: 0 .7rem; border-radius: .45rem; color: var(--muted); }
+.kind input:checked + span { background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+.kind input:focus-visible + span { outline: 2px solid var(--accent); }
 .date input, .date select { color: var(--text); }
 .primary {
   min-height: 2.75rem; padding: 0 1.3rem; border: 0; border-radius: .6rem;
@@ -118,6 +126,11 @@ li + li { border-top: 1px solid var(--line); }
 .body b { font-weight: 400; }
 .body small { display: block; color: var(--muted); }
 .late .body small { color: var(--late); }
+/* 알아둘 일은 체크 대신 파란 점 */
+.dot { flex: none; width: 3rem; display: grid; place-items: center; }
+.dot::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--blue); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.body { position: relative; }
 .body b { transition: color .18s; }
 .checked b { color: var(--muted); text-decoration: line-through 1px var(--ring); }
 .handle {
@@ -155,6 +168,7 @@ li input[type=text] { flex-basis: 100%; }
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .marks i.late { background: color-mix(in srgb, var(--late) 16%, transparent); }
+.marks i.info { background: color-mix(in srgb, var(--blue) 18%, transparent); }
 .marks i.missed { color: var(--muted); }
 .marks i.off { color: var(--muted); text-decoration: line-through; background: none; }
 .marks em { color: var(--muted); }
