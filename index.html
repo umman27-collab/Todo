@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>할 일</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23176b52'/><path d='M9 17l5 5 9-12' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><linearGradient id='g' x2='1' y2='1'><stop stop-color='%230f4a3c'/><stop offset='1' stop-color='%2352b583'/></linearGradient><rect width='32' height='32' rx='8' fill='url(%23g)'/><path d='M9 17l5 5 9-12' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-title" content="할 일">
-<meta name="theme-color" content="#1d4637">
+<meta name="theme-color" content="#103c33">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -44,9 +44,9 @@
 </main>
 <p id="warning" role="alert" hidden></p>
 <nav aria-label="화면">
-  <button type="button" data-tab="board" aria-pressed="true">기억할 말</button>
-  <button type="button" data-tab="tasks" aria-pressed="false">할 일 <span></span></button>
-  <button type="button" data-tab="calendar" aria-pressed="false">일정 <span></span></button>
+  <button type="button" data-tab="board" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15.5L12 16l-6.5 4.5V5A1.5 1.5 0 0 1 7 3.5z"/></svg>기억할 말</button>
+  <button type="button" data-tab="tasks" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.7"/><path d="M8.2 12.3l2.7 2.7 5-5.6"/></svg>할 일 <span></span></button>
+  <button type="button" data-tab="calendar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.7" y="5" width="16.6" height="15.3" rx="3"/><path d="M3.7 10h16.6M8.3 3v4M15.7 3v4"/></svg>일정 <span></span></button>
 </nav>
 <div id="toast" role="status" hidden><span></span><button type="button">되돌리기</button></div>
 <script src="holidays.js"></script>

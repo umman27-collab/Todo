@@ -237,22 +237,29 @@ function renderTasks() {
 }
 
 const DONE = '완료했어요';
+const ALL_DONE = '할 일을 모두 끝냈어요!';
 
 function row(item, sortable = false, showDate = false) {
   if (editing === item.id) return el('li', {}, editForm(item));
 
   const check = el('input', { type: 'checkbox', checked: item.done, ariaLabel: `${item.title} 완료` });
   check.onchange = () => {
-    // 저장은 바로 하고, 체크되는 모습이 보인 뒤에 목록을 옮긴다.
-    check.classList.add('just');
-    li.classList.toggle('checked', check.checked);
     const save = (done, draw) => (item.series ? checkOccurrence(item, done, draw) : update(item.id, { done }, draw));
+    li.classList.toggle('checked', check.checked);
     save(check.checked, false);
-    // 글씨만 눌러도 체크되므로, 잘못 눌렀을 때 바로 되돌릴 수 있게 한다.
-    if (check.checked) toast(DONE, () => save(false, true));
-    else if ($('#toast span').textContent === DONE) $('#toast').hidden = true;
+    if (check.checked) {
+      const all = isAllDone();
+      celebrate(check, all);
+      // 글씨만 눌러도 체크되므로, 잘못 눌렀을 때 바로 되돌릴 수 있게 한다.
+      toast(all ? ALL_DONE : DONE, () => save(false, true));
+    } else if ([DONE, ALL_DONE].includes($('#toast span').textContent)) {
+      $('#toast').hidden = true;
+    }
+    // 저장은 바로 하고, 체크되는 모습이 보인 뒤에 목록을 옮긴다.
+    if (moving.has(li)) moving.delete(li);
+    else if (li.closest('.open, .done, .late')) moving.add(li);
     clearTimeout(checkTimer);
-    checkTimer = setTimeout(() => { if (!editing && !dragging) render(); }, 450);
+    checkTimer = setTimeout(moveChecked, 560);
   };
 
   const body = el('span', { className: 'body' }, el('b', {}, item.title));
@@ -269,9 +276,12 @@ function row(item, sortable = false, showDate = false) {
 
   const info = isInfo(item);
   if (info) body.prepend(el('span', { className: 'sr' }, '알아둘 일: '));
+  const circle = el('span', { className: 'check' });
+  circle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 12.6l3.5 3.5 6.7-7.6"/></svg>';
+  circle.prepend(check);
   const li = el('li', { className: item.done ? 'checked' : info ? 'info' : '' },
     info ? el('div', { className: 'tap' }, el('span', { className: 'dot' }), body)
-      : el('label', { className: 'tap' }, el('span', { className: 'check' }, check), body), edit);
+      : el('label', { className: 'tap' }, circle, body), edit);
   li.dataset.id = item.id;
   if (sortable) {
     const handle = el('button', { type: 'button', className: 'handle', title: '끌어서 순서 바꾸기', ariaLabel: `${item.title} 순서 바꾸기. 위아래 화살표 키로 옮길 수 있어요` });
@@ -290,6 +300,80 @@ function row(item, sortable = false, showDate = false) {
     li.append(handle);
   }
   return li;
+}
+
+// ── 움직임 ──
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)'); // 기기에서 동작 줄이기를 켠 경우
+const moving = new Set(); // 체크해서 다른 목록으로 옮겨 갈 줄
+
+function isAllDone() {
+  readBook();
+  const today = todayKey();
+  return !openTasks().length && !lateEvents(today).length && eventsOn(today).every((i) => i.done || isInfo(i));
+}
+
+// 체크한 줄을 접은 뒤 새 자리에 나타나게 한다.
+function moveChecked() {
+  const ids = [...moving].map((li) => li.dataset.id);
+  for (const li of moving) {
+    if (calm.matches || !li.isConnected || li.style.overflow) continue;
+    const h = `${li.offsetHeight}px`;
+    li.style.overflow = 'hidden';
+    li.animate({ height: [h, '0px'], minHeight: [h, '0px'], opacity: [1, 0], transform: ['none', 'translateX(1.5rem)'] },
+      { duration: 240, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+  }
+  checkTimer = setTimeout(() => {
+    moving.clear();
+    if (editing || dragging) return;
+    render();
+    ids.forEach(arrive);
+  }, ids.length && !calm.matches ? 240 : 0);
+}
+
+function arrive(id) {
+  if (calm.matches) return;
+  for (const li of document.querySelectorAll(`li[data-id="${CSS.escape(id)}"]`)) {
+    li.animate({ opacity: [0, 1], transform: ['translateY(-.5rem) scale(.98)', 'none'] }, { duration: 320, easing: 'cubic-bezier(.2, .9, .3, 1.2)' });
+  }
+}
+
+// 동그라미에서 빛 고리와 알갱이가 퍼진다. 남은 일이 없으면 색종이를 날린다.
+function celebrate(node, all) {
+  navigator.vibrate?.(all ? [12, 60, 24] : 12);
+  if (calm.matches) return;
+  const box = node.getBoundingClientRect();
+  const layer = el('div', { className: 'burst', ariaHidden: 'true' }, el('i', { className: 'ring' }));
+  layer.style.left = `${box.left + box.width / 2}px`;
+  layer.style.top = `${box.top + box.height / 2}px`;
+  document.body.append(layer);
+  layer.firstChild.animate({ transform: ['scale(.5)', 'scale(2.3)'], opacity: [.9, 0] }, { duration: 520, easing: 'ease-out', fill: 'both' });
+  const colors = ['#1f9a6c', '#8fdc9a', '#ffc36b', '#ff9270', '#6fb7e8'];
+  const fly = (className, i, frames, options) => {
+    const bit = el('i', { className });
+    bit.style.background = colors[i % colors.length];
+    layer.append(bit);
+    bit.animate(frames, { fill: 'both', ...options });
+  };
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    const far = i % 2 ? 30 : 46;
+    const spot = (part) => `translate(${Math.cos(angle) * far * part}px, ${Math.sin(angle) * far * part}px)`;
+    fly('spark', i, { transform: [`${spot(.3)} scale(.6)`, `${spot(.85)} scale(1.1)`, `${spot(1)} scale(0)`] }, { duration: 680, delay: 60, easing: 'ease-out' });
+  }
+  if (all) {
+    for (let i = 0; i < 48; i++) {
+      const x = (Math.random() - .15) * innerWidth;
+      const up = Math.random() * Math.min(320, Math.max(70, box.top)); // 화면 위로 나가지 않을 만큼만
+      const turn = Math.random() * 900 - 450;
+      fly('paper', i, [
+        { transform: 'translate(0, 0) scale(.4)', opacity: 1, easing: 'cubic-bezier(.1, .7, .4, 1)' },
+        { transform: `translate(${x * .7}px, ${-up}px) rotate(${turn * .5}deg)`, opacity: 1, offset: .35, easing: 'cubic-bezier(.5, 0, .8, .6)' },
+        { transform: `translate(${x}px, ${innerHeight * (.35 + Math.random() * .3)}px) rotate(${turn}deg)`, opacity: 0 },
+      ], { duration: 1500 + Math.random() * 700, delay: 80 });
+    }
+  }
+  setTimeout(() => layer.remove(), all ? 2400 : 800);
 }
 
 function editForm(item) {
@@ -742,7 +826,9 @@ function add(form, input, due, repeat = null, kind = null) {
       const info = Boolean(kind?.isInfo());
       form.reset();
       if (freq) return change([newSeries(title, due(), freq, info)], [], `${repeatName(freq, due())} 반복해요`);
-      commit([newItem(title, due(), info, { created })]);
+      const made = newItem(title, due(), info, { created });
+      commit([made]);
+      arrive(made.id);
     }
     input.focus();
   };
