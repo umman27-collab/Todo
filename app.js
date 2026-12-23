@@ -508,20 +508,42 @@ function eventsOn(key) {
   ].sort((a, b) => isInfo(a) - isInfo(b) || a.created - b.created);
 }
 
-// 반복 일정을 여러 번 걸러도 목록이 쌓이지 않게, 오늘 것이 없을 때 가장 최근 것 하나만 지난 일정으로 본다.
+// 매주, 매월, 매년 하는 일은 못 끝낸 날짜마다 끝낼 때까지 남긴다.
+// 매일, 평일마다 하는 일은 쌓이면 끝이 없으므로, 오늘 것이 없을 때 가장 최근 것 하나만 남긴다.
 function lateEvents(today) {
   const late = [];
   for (const [key, list] of book.single) if (key < today) late.push(...list.filter((i) => !i.done && !isInfo(i)));
   for (const s of book.series) {
-    if (s.info || occursOn(s, today)) continue;
-    let key = addDays(today, -1);
-    if (s.end && s.end < key) key = s.end;
-    for (let n = 0; n < 366 && key >= s.due && !occursOn(s, key); n++) key = addDays(key, -1);
-    if (!occursOn(s, key) || isSkipped(s, key)) continue;
-    const item = occurrence(s, key);
-    if (!item.done) late.push(item);
+    if (s.info) continue;
+    const daily = s.freq === 'd' || s.freq === 'k';
+    if (daily && occursOn(s, today)) continue;
+    const yesterday = addDays(today, -1);
+    const days = pastDays(s, s.end && s.end < yesterday ? s.end : yesterday, daily ? 1 : 120);
+    late.push(...days.filter((key) => !isSkipped(s, key)).map((key) => occurrence(s, key)).filter((i) => !i.done));
   }
   return late.sort((a, b) => a.due.localeCompare(b.due) || a.created - b.created);
+}
+
+// until까지의 반복 날짜를 최근 것부터 최대 max개 찾는다.
+function pastDays(s, until, max) {
+  const days = [];
+  if (s.freq === 'm' || s.freq === 'y') {
+    const start = new Date(s.due + 'T00:00:00');
+    const last = new Date(until + 'T00:00:00');
+    const step = s.freq === 'm' ? 1 : 12;
+    let m = last.getFullYear() * 12 + (s.freq === 'm' ? last.getMonth() : start.getMonth());
+    for (let n = 0; n <= max && days.length < max; n++, m -= step) {
+      const [y, month] = [Math.floor(m / 12), m % 12];
+      const key = toKey(new Date(y, month, Math.min(start.getDate(), new Date(y, month + 1, 0).getDate())));
+      if (key < s.due) break;
+      if (key <= until) days.push(key);
+    }
+    return days;
+  }
+  let key = until;
+  for (let n = 0; n < 7 && key >= s.due && !occursOn(s, key); n++) key = addDays(key, -1);
+  for (; days.length < max && occursOn(s, key); key = addDays(key, -7)) days.push(key);
+  return days;
 }
 
 function repeatName(freq, key) {
