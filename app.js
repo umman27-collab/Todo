@@ -612,6 +612,8 @@ function saveRepeat(item, title, due, freq, info) {
   if (due !== item.due) selectDay(due);
   // 주기나 날짜를 바꾸면 이 날 전까지는 그대로 두고, 이 날부터 새로 시작한다.
   const { changed, removed } = s ? cutSeries(s, item.due) : { changed: [], removed: items.filter((i) => i.id === item.id) };
+  // 알아둘 일로 바꾸면 앞부분도 알아둘 일이 되어야 지난 일정에 남지 않는다.
+  if (s && info && changed[0]) changed[0].id = changed[0].id.replace(/^repeat-[a-z]+/, `repeat-${s.freq}i`);
   if (freq) {
     const next = newSeries(title, due, freq, info, item.created);
     changed.push(next);
