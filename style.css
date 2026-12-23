@@ -107,21 +107,23 @@ h3.late { color: var(--late); }
 ul { list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: .8rem; }
 li { display: flex; align-items: center; min-height: 3.25rem; }
 li + li { border-top: 1px solid var(--line); }
-.check { display: grid; place-items: center; width: 3rem; min-height: 2.75rem; flex: none; cursor: pointer; }
+/* 글씨까지 눌러서 체크한다. 수정은 오른쪽 점 세 개 단추로 연다. */
+.tap { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; }
+label.tap { cursor: pointer; touch-action: manipulation; }
+.check { display: grid; place-items: center; width: 3rem; min-height: 2.75rem; flex: none; }
 .check input {
   -webkit-appearance: none; appearance: none; width: 1.6rem; height: 1.6rem; margin: 0; cursor: pointer;
   border: 1.5px solid var(--ring); border-radius: 50%; background: center / 100% no-repeat transparent;
   transition: background-color .18s, border-color .18s;
 }
-.check:hover input { border-color: var(--accent); }
+.tap:hover input { border-color: var(--accent); }
 .late .check input:not(:checked) { border-color: var(--late); }
 .check input:checked { border-color: var(--accent); background-color: var(--accent); background-image: var(--tick); }
 .check input.just { animation: pop .3s ease-out; }
 @keyframes pop { 40% { transform: scale(1.22); } }
 @media (prefers-reduced-motion: reduce) { .check input { transition: none; } .check input.just { animation: none; } }
 .body {
-  flex: 1; min-width: 0; min-height: 2.75rem; padding: .5rem .5rem .5rem 0; border: 0; background: none;
-  text-align: left; overflow-wrap: anywhere; border-radius: .4rem;
+  flex: 1; min-width: 0; padding: .5rem .5rem .5rem 0; overflow-wrap: anywhere;
 }
 .body b { font-weight: 400; }
 .body small { display: block; color: var(--muted); }
@@ -133,6 +135,12 @@ li + li { border-top: 1px solid var(--line); }
 .body { position: relative; }
 .body b { transition: color .18s; }
 .checked b { color: var(--muted); text-decoration: line-through 1px var(--ring); }
+.edit {
+  flex: none; width: 2.75rem; height: 2.75rem; border: 0; border-radius: .5rem; cursor: pointer;
+  background: radial-gradient(circle, var(--muted) 1.6px, transparent 2.2px) center / .42rem .42rem repeat-x;
+  background-clip: content-box; padding: 0 .75rem;
+}
+.edit + .handle { margin-left: -.35rem; }
 .handle {
   flex: none; width: 3rem; height: 2.75rem; border: 0; border-radius: .5rem; cursor: grab; touch-action: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;

@@ -236,6 +236,8 @@ function renderTasks() {
   $('#task-list').replaceChildren(...parts);
 }
 
+const DONE = '완료했어요';
+
 function row(item, sortable = false, showDate = false) {
   if (editing === item.id) return el('li', {}, editForm(item));
 
@@ -244,16 +246,20 @@ function row(item, sortable = false, showDate = false) {
     // 저장은 바로 하고, 체크되는 모습이 보인 뒤에 목록을 옮긴다.
     check.classList.add('just');
     li.classList.toggle('checked', check.checked);
-    if (item.series) checkOccurrence(item, check.checked);
-    else update(item.id, { done: check.checked }, false);
+    const save = (done, draw) => (item.series ? checkOccurrence(item, done, draw) : update(item.id, { done }, draw));
+    save(check.checked, false);
+    // 글씨만 눌러도 체크되므로, 잘못 눌렀을 때 바로 되돌릴 수 있게 한다.
+    if (check.checked) toast(DONE, () => save(false, true));
+    else if ($('#toast span').textContent === DONE) $('#toast').hidden = true;
     clearTimeout(checkTimer);
     checkTimer = setTimeout(() => { if (!editing && !dragging) render(); }, 450);
   };
 
-  const body = el('button', { type: 'button', className: 'body', title: '눌러서 수정' }, el('b', {}, item.title));
+  const body = el('span', { className: 'body' }, el('b', {}, item.title));
   const notes = [showDate && formatDate(item.due), item.series && repeatName(item.series.freq, item.series.due)].filter(Boolean);
   if (notes.length) body.append(el('small', {}, notes.join(', ')));
-  body.onclick = () => {
+  const edit = el('button', { type: 'button', className: 'edit', title: '수정', ariaLabel: `${item.title} 수정` });
+  edit.onclick = () => {
     const home = li.closest('.page').id;
     editing = item.id;
     render();
@@ -264,7 +270,8 @@ function row(item, sortable = false, showDate = false) {
   const info = isInfo(item);
   if (info) body.prepend(el('span', { className: 'sr' }, '알아둘 일: '));
   const li = el('li', { className: item.done ? 'checked' : info ? 'info' : '' },
-    info ? el('span', { className: 'dot' }) : el('label', { className: 'check' }, check), body);
+    info ? el('div', { className: 'tap' }, el('span', { className: 'dot' }), body)
+      : el('label', { className: 'tap' }, el('span', { className: 'check' }, check), body), edit);
   li.dataset.id = item.id;
   if (sortable) {
     const handle = el('button', { type: 'button', className: 'handle', title: '끌어서 순서 바꾸기', ariaLabel: `${item.title} 순서 바꾸기. 위아래 화살표 키로 옮길 수 있어요` });
@@ -589,10 +596,10 @@ function newSeries(title, due, freq, info, created = Date.now()) {
 
 const occMark = (key, date, title) => ({ id: `occ-${key}-${compact(date)}`, title, due: date, done: true, created: Date.now() });
 
-function checkOccurrence(item, done) {
+function checkOccurrence(item, done, draw) {
   const mark = occMark(item.series.key, item.due, item.title);
-  if (done) commit([mark], [], false);
-  else commit([], [mark], false);
+  if (done) commit([mark], [], draw);
+  else commit([], [mark], draw);
 }
 
 // 여러 항목을 함께 바꾸고, 되돌리기를 누르면 모두 원래대로 돌린다.
