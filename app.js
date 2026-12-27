@@ -220,7 +220,7 @@ function renderAgenda(today) {
   const parts = [];
   if (late.length) parts.push(el('h3', { className: 'late' }, `지난 일정 ${late.length}`), el('ul', { className: 'late' }, ...late.map((i) => row(i, false, true))));
   if (now.length) parts.push(el('h3', {}, `오늘 일정 ${now.length}`), el('ul', {}, ...now.map((i) => row(i))));
-  if (parts.length) parts.push(el('h3', {}, '할 일'));
+  if (parts.length || items.some((i) => i.id.startsWith('routine-'))) parts.push(el('h3', {}, '할 일'));
   $('#agenda').replaceChildren(...parts);
 }
 
@@ -794,12 +794,6 @@ function isForToday(routine, today) {
   return routine.freq === 'w' ? routine.days.includes(weekdayOf(today)) : keptInWeek(routine, today) < routine.times;
 }
 
-// 오늘 꼭 해야 하는지. 주 몇 회인 것은 남은 날이 남은 횟수보다 많으면 오늘 쉬어도 된다.
-function isDueToday(routine, today) {
-  if (routine.has(today) || !isForToday(routine, today)) return false;
-  return routine.freq !== 'n' || weekOf(today).filter((d) => d >= today).length <= routine.times - keptInWeek(routine, today);
-}
-
 // 이어진 횟수. 매일과 요일은 해야 하는 날을, 주 몇 회는 횟수를 채운 주를 센다.
 // 오늘이나 이번 주를 아직 못 채웠으면 그 앞까지만 센다.
 function streak(routine, today) {
@@ -825,33 +819,45 @@ function routineNote(routine, today) {
   return routine.has(today) ? `${n}일째 이어가는 중` : `어제까지 ${n}일 이어짐`;
 }
 
+// 평소에는 오늘 할 루틴만 작은 단추로 모아 보여 주고, 펼치면 주기와 이번 주 기록까지 보여 준다.
+let routinesOpen = false;
+
 function renderRoutines(today) {
   const list = readRoutines();
-  const open = () => { editing = NEW_ROUTINE; render(); $('#routines form input').focus(); };
-  $('[data-tab=routine] span').textContent = list.filter((r) => isDueToday(r, today)).length || '';
+  const button = (text, onclick, props = {}) => el('button', { type: 'button', className: 'plain', onclick, ...props }, text);
+  const write = () => { routinesOpen = true; editing = NEW_ROUTINE; render(); $('#new-routine input').focus(); };
   if (!list.length && editing !== NEW_ROUTINE) {
-    $('#routines').replaceChildren(el('div', { className: 'head' }, el('h2', {}, '루틴')),
-      el('p', { className: 'empty' }, '카페인 안 마시기, 30분 걷기처럼 꾸준히 지킬 것을 적어보세요. 매일, 정한 요일, 주 몇 회 중에 고를 수 있어요.'),
-      el('button', { type: 'button', className: 'plain', id: 'routine-first', onclick: open }, '+ 루틴 만들기'));
+    $('#routines').replaceChildren(button('+ 루틴 만들기', write, { id: 'routine-first' }));
+    return;
+  }
+  const now = list.filter((r) => isForToday(r, today));
+  const rest = list.filter((r) => !isForToday(r, today));
+  const count = now.length ? ` ${now.filter((r) => r.has(today)).length}/${now.length}` : '';
+  const toggle = button(routinesOpen ? '접기' : '펼치기', () => {
+    routinesOpen = !routinesOpen;
+    editing = null;
+    render();
+    $('#routines [aria-expanded]')?.focus({ preventScroll: true });
+  });
+  toggle.setAttribute('aria-expanded', String(routinesOpen));
+  const head = el('div', { className: 'head' }, el('h3', {}, `루틴${count}`), el('div', {}, ...(routinesOpen ? [button('+ 추가', write, { ariaLabel: '루틴 추가' })] : []), toggle));
+  if (!routinesOpen) {
+    $('#routines').replaceChildren(head, now.length ? el('div', { className: 'chips' }, ...now.map((r) => routineChip(r, today))) : el('p', {}, '오늘은 쉬는 날이에요'));
     return;
   }
   const show = (r) => (editing === r.id ? el('li', {}, routineForm(r, today)) : routineRow(r, today));
-  const now = list.filter((r) => isForToday(r, today));
-  const rest = list.filter((r) => !isForToday(r, today));
-  const parts = [el('div', { className: 'head' }, el('h2', {}, '루틴'),
-    el('button', { type: 'button', className: 'plain', ariaLabel: '루틴 추가', onclick: open }, '+ 추가'))];
+  const parts = [head];
   if (editing === NEW_ROUTINE) parts.push(el('ul', {}, el('li', {}, newRoutineForm())));
-  if (now.length) parts.push(el('h3', {}, `오늘 ${now.filter((r) => r.has(today)).length}/${now.length}`), el('ul', {}, ...now.map(show)));
-  if (rest.length) parts.push(el('h3', {}, '오늘은 쉬어도 돼요'), el('ul', { className: 'rest' }, ...rest.map(show)));
+  if (now.length) parts.push(el('ul', {}, ...now.map(show)));
+  if (rest.length) parts.push(el('h4', {}, '오늘은 쉬어도 돼요'), el('ul', { className: 'rest' }, ...rest.map(show)));
   $('#routines').replaceChildren(...parts);
 }
 
-function routineRow(routine, today) {
-  const kept = routine.has(today);
-  const check = el('input', { type: 'checkbox', checked: kept, ariaLabel: `${routine.title} 오늘 지킴` });
+function routineCheck(routine, today) {
+  const check = el('input', { type: 'checkbox', checked: routine.has(today), ariaLabel: `${routine.title} 오늘 지킴` });
   check.onchange = () => {
     const mark = keptMark(routine.key, today);
-    li.classList.toggle('kept', check.checked);
+    check.closest('li, .chip').classList.toggle('kept', check.checked);
     if (check.checked) {
       commit([mark], [], false);
       const list = readRoutines();
@@ -867,14 +873,22 @@ function routineRow(routine, today) {
     clearTimeout(checkTimer);
     checkTimer = setTimeout(moveChecked, 560);
   };
+  return checkCircle(check);
+}
+
+function routineChip(routine, today) {
+  return el('label', { className: routine.has(today) ? 'chip kept' : 'chip' }, routineCheck(routine, today), el('span', {}, routine.title));
+}
+
+function routineRow(routine, today) {
   const week = el('span', { className: 'week', ariaHidden: 'true' }, ...weekOf(today).map((day) => {
     const off = routine.freq === 'w' && !routine.days.includes(weekdayOf(day));
     return el('i', { className: `${routine.has(day) ? 'on' : off ? 'off' : ''}${day === today ? ' today' : ''}` }, '일월화수목금토'[weekdayOf(day)]);
   }));
   const edit = el('button', { type: 'button', className: 'edit', title: '수정', ariaLabel: `${routine.title} 수정` });
   edit.onclick = () => { editing = routine.id; render(); $('#routines form input').focus(); };
-  const li = el('li', { className: kept ? 'kept' : '' },
-    el('label', { className: 'tap' }, checkCircle(check), el('span', { className: 'body' }, el('b', {}, routine.title), el('small', {}, routineNote(routine, today)), week)), edit);
+  const li = el('li', { className: routine.has(today) ? 'kept' : '' },
+    el('label', { className: 'tap' }, routineCheck(routine, today), el('span', { className: 'body' }, el('b', {}, routine.title), el('small', {}, routineNote(routine, today)), week)), edit);
   li.dataset.id = routine.id;
   return li;
 }
@@ -1102,7 +1116,7 @@ $('#toast button').onclick = () => {
 
 // ── 화면 넘기기 ──
 
-// 휴대폰에서는 네 화면이 옆으로 이어져 있고, 밀거나 아래 탭을 눌러 넘긴다. 넓은 화면은 한 화면에 모두 보인다.
+// 휴대폰에서는 세 화면이 옆으로 이어져 있고, 밀거나 아래 탭을 눌러 넘긴다. 넓은 화면은 한 화면에 모두 보인다.
 const pages = $('#pages');
 const pageIds = [...pages.children].map((p) => p.id);
 let page = 0;
