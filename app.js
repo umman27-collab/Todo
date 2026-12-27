@@ -8,9 +8,11 @@ const KEY = 'todo.items';
 const ACCOUNT_KEY = 'todo.account'; // 지난번에 로그인해 있었는지
 // - id가 'info-'로 시작하면 체크하지 않고 알고만 있으면 되는 일정(알아둘 일)이다.
 // - id가 'repeat-', 'occ-', 'skip-'으로 시작하면 반복 일정이다. 자세한 것은 '반복 일정' 부분에 있다.
+// - id가 'routine-', 'kept-'로 시작하면 매일 루틴이다. 자세한 것은 '매일 루틴' 부분에 있다.
 // - id가 'diary-'로 시작하면 due 날짜의 일기 조각이다. 자세한 것은 '일기' 부분에 있다.
 const CACHE_KEY = 'todo.cache'; // 로그인했을 때 마지막으로 본 내용. 열자마자 보여 주려고 둔다
 const QUEUE_KEY = 'todo.queue';
+const NEW_ROUTINE = 'new-routine'; // 새 루틴을 적는 중일 때의 editing 값
 const NEW_MOTTO = 'new-motto'; // 새 말을 적는 중일 때의 editing 값
 const $ = (selector) => document.querySelector(selector);
 
@@ -133,8 +135,9 @@ function el(tag, props = {}, ...children) {
 const isMotto = (i) => i.id === 'motto' || i.id.startsWith('motto-');
 const isDiary = (i) => i.id.startsWith('diary-');
 const isRepeat = (i) => /^(repeat|occ|skip)-/.test(i.id);
+const isRoutine = (i) => /^(routine|kept)-/.test(i.id);
 const isTask = (i) => !isMotto(i) && !isDiary(i) && !i.due;
-const isEvent = (i) => !isMotto(i) && !isDiary(i) && !isRepeat(i) && Boolean(i.due); // 한 번짜리 일정
+const isEvent = (i) => !isMotto(i) && !isDiary(i) && !isRepeat(i) && !isRoutine(i) && Boolean(i.due); // 한 번짜리 일정
 // 알아둘 일인지. 반복 일정은 반복 정보에 들어 있다.
 const isInfo = (i) => (i.series ? i.series.info : i.id.startsWith('info-'));
 const openTasks = () => items.filter((i) => isTask(i) && !i.done).sort((a, b) => b.created - a.created);
@@ -144,6 +147,7 @@ function render() {
   $('#today').textContent = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) + holidayLabel(today);
   readBook();
   renderMottos();
+  renderRoutines(today);
   renderAgenda(today);
   renderTasks();
   renderCalendar(today);
@@ -216,7 +220,7 @@ function renderAgenda(today) {
   const parts = [];
   if (late.length) parts.push(el('h3', { className: 'late' }, `지난 일정 ${late.length}`), el('ul', { className: 'late' }, ...late.map((i) => row(i, false, true))));
   if (now.length) parts.push(el('h3', {}, `오늘 일정 ${now.length}`), el('ul', {}, ...now.map((i) => row(i))));
-  if (parts.length) parts.push(el('h3', {}, '할 일'));
+  if (parts.length || items.some((i) => i.id.startsWith('routine-'))) parts.push(el('h3', {}, '할 일'));
   $('#agenda').replaceChildren(...parts);
 }
 
@@ -238,6 +242,13 @@ function renderTasks() {
 
 const DONE = '완료했어요';
 const ALL_DONE = '할 일을 모두 끝냈어요!';
+
+function checkCircle(check) {
+  const circle = el('span', { className: 'check' });
+  circle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 12.6l3.5 3.5 6.7-7.6"/></svg>';
+  circle.prepend(check);
+  return circle;
+}
 
 function row(item, sortable = false, showDate = false) {
   if (editing === item.id) return el('li', {}, editForm(item));
@@ -276,9 +287,7 @@ function row(item, sortable = false, showDate = false) {
 
   const info = isInfo(item);
   if (info) body.prepend(el('span', { className: 'sr' }, '알아둘 일: '));
-  const circle = el('span', { className: 'check' });
-  circle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 12.6l3.5 3.5 6.7-7.6"/></svg>';
-  circle.prepend(check);
+  const circle = checkCircle(check);
   const li = el('li', { className: item.done ? 'checked' : info ? 'info' : '' },
     info ? el('div', { className: 'tap' }, el('span', { className: 'dot' }), body)
       : el('label', { className: 'tap' }, circle, body), edit);
@@ -738,6 +747,150 @@ function saveRepeat(item, title, due, freq, info) {
   }
 }
 
+// ── 매일 루틴 ──
+
+// - routine-열쇠: 루틴 하나. due는 만든 날이다.
+// - kept-열쇠-날짜(8자리): 그날 지켰다는 표시
+// - kept-열쇠-달(6자리): 지난 달들의 표시를 하나로 모은 것. title의 n번째 글자가 1이면 n일에 지켰다.
+const ALL_KEPT = '오늘 루틴을 모두 지켰어요!';
+
+const keptMark = (key, date) => ({ id: `kept-${key}-${compact(date)}`, title: '지킴', due: date, done: true, created: Date.now() });
+
+function readRoutines() {
+  const kept = new Map();
+  for (const i of items) {
+    if (!i.id.startsWith('kept-')) continue;
+    const [, key, date] = i.id.split('-');
+    if (!kept.has(key)) kept.set(key, new Set());
+    if (date.length === 8) kept.get(key).add(date);
+    else [...i.title].forEach((c, n) => { if (c === '1') kept.get(key).add(date + String(n + 1).padStart(2, '0')); });
+  }
+  return items.filter((i) => i.id.startsWith('routine-')).sort((a, b) => a.created - b.created).map((i) => {
+    const key = i.id.split('-')[1];
+    const days = kept.get(key) || new Set();
+    return { ...i, key, has: (date) => days.has(compact(date)) };
+  });
+}
+
+// 오늘을 아직 안 눌렀으면 어제까지 이어진 날을 센다.
+function streak(routine, today) {
+  let n = 0;
+  for (let day = routine.has(today) ? today : addDays(today, -1); routine.has(day); day = addDays(day, -1)) n++;
+  return n;
+}
+
+const lastWeek = (today) => [-6, -5, -4, -3, -2, -1, 0].map((n) => addDays(today, n));
+
+function renderRoutines(today) {
+  const list = readRoutines();
+  const open = () => { editing = NEW_ROUTINE; render(); $('#routines form input').focus(); };
+  if (!list.length && editing !== NEW_ROUTINE) {
+    $('#routines').replaceChildren(el('button', { type: 'button', className: 'plain', id: 'routine-first', onclick: open }, '+ 매일 루틴 만들기'));
+    return;
+  }
+  const rows = list.map((r) => (editing === r.id ? el('li', {}, routineForm(r, today)) : routineRow(r, today)));
+  if (editing === NEW_ROUTINE) rows.push(el('li', {}, newRoutineForm()));
+  const count = list.length ? ` ${list.filter((r) => r.has(today)).length}/${list.length}` : '';
+  $('#routines').replaceChildren(
+    el('div', { className: 'head' }, el('h3', {}, `매일 루틴${count}`),
+      el('button', { type: 'button', className: 'plain', ariaLabel: '루틴 추가', onclick: open }, '+ 추가')),
+    el('ul', {}, ...rows));
+}
+
+function routineRow(routine, today) {
+  const kept = routine.has(today);
+  const check = el('input', { type: 'checkbox', checked: kept, ariaLabel: `${routine.title} 오늘 지킴` });
+  check.onchange = () => {
+    const mark = keptMark(routine.key, today);
+    li.classList.toggle('kept', check.checked);
+    if (check.checked) {
+      commit([mark], [], false);
+      const all = readRoutines().every((r) => r.has(today));
+      celebrate(check, all);
+      if (all) toast(ALL_KEPT);
+    } else {
+      commit([], [mark], false);
+      if ($('#toast span').textContent === ALL_KEPT) $('#toast').hidden = true;
+    }
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(moveChecked, 560);
+  };
+  const n = streak(routine, today);
+  const note = !n ? (lastWeek(today).some(routine.has) ? '오늘부터 다시 시작' : '오늘부터 시작') : kept ? `${n}일째 이어가는 중` : `어제까지 ${n}일 이어짐`;
+  const week = el('span', { className: 'week', ariaHidden: 'true' }, ...lastWeek(today).map((day) => el('i', { className: routine.has(day) ? 'on' : '' })));
+  const edit = el('button', { type: 'button', className: 'edit', title: '수정', ariaLabel: `${routine.title} 수정` });
+  edit.onclick = () => { editing = routine.id; render(); $('#routines form input').focus(); };
+  const li = el('li', { className: kept ? 'kept' : '' },
+    el('label', { className: 'tap' }, checkCircle(check), el('span', { className: 'body' }, el('b', {}, routine.title), el('small', {}, note)), week), edit);
+  li.dataset.id = routine.id;
+  return li;
+}
+
+// 어제 깜빡하고 못 누른 것도 고칠 수 있게 지난 7일을 함께 보여 준다.
+function routineForm(routine, today) {
+  const title = el('input', { type: 'text', value: routine.title, maxLength: 200, ariaLabel: '루틴 수정' });
+  const days = lastWeek(today).map((day) => ({ day, box: el('input', { type: 'checkbox', checked: routine.has(day), ariaLabel: `${formatDate(day)} 지킴` }) }));
+  const week = el('div', { className: 'days' }, ...days.map(({ day, box }) => {
+    const date = new Date(day + 'T00:00:00');
+    return el('label', {}, box, el('span', {}, el('small', {}, '일월화수목금토'[date.getDay()]), String(date.getDate())));
+  }));
+  const close = () => { editing = null; render(); };
+  const form = el('form', {}, title, el('p', {}, '지난 7일 중 지킨 날을 눌러 고칠 수 있어요'), week,
+    el('button', { type: 'button', className: 'plain delete', onclick: () => {
+      editing = null;
+      remove(items.filter((i) => i.id === routine.id || i.id.startsWith(`kept-${routine.key}-`)), '루틴을 삭제했어요');
+    } }, '삭제'),
+    el('button', { type: 'button', className: 'plain', onclick: close }, '취소'),
+    el('button', { className: 'primary' }, '저장'));
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (!title.value.trim()) return title.focus();
+    editing = null;
+    const saved = items.find((i) => i.id === routine.id); // 다른 기기에서 지웠으면 없을 수 있다
+    if (!saved) return render();
+    const marks = (on) => days.filter(({ day, box }) => box.checked === on && routine.has(day) !== on).map(({ day }) => keptMark(routine.key, day));
+    commit([{ ...saved, title: title.value.trim() }, ...marks(true)], marks(false));
+  };
+  form.onkeydown = (e) => { if (e.key === 'Escape' && !e.isComposing) close(); };
+  return form;
+}
+
+function newRoutineForm() {
+  const title = el('input', { type: 'text', maxLength: 200, placeholder: '예: 카페인 안 마시기', ariaLabel: '새 루틴', autocomplete: 'off', enterKeyHint: 'done' });
+  const close = () => { editing = null; render(); };
+  const form = el('form', { className: 'line' }, title, el('button', { className: 'primary' }, '추가'));
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const text = title.value.trim();
+    if (!text) return close();
+    const key = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    commit([{ id: `routine-${key}`, title: text, due: todayKey(), done: false, created: Date.now() }]);
+    arrive(`routine-${key}`);
+    $('#routines form input').focus(); // 이어서 더 적을 수 있게 열어 둔다
+  };
+  form.onkeydown = (e) => { if (e.key === 'Escape' && !e.isComposing) close(); };
+  // 빈 채로 다른 곳을 누르면 닫는다. 누른 단추가 먼저 동작하도록 조금 기다린다.
+  form.addEventListener('focusout', () => setTimeout(() => {
+    if (form.isConnected && !form.contains(document.activeElement) && !title.value.trim() && editing === NEW_ROUTINE) close();
+  }, 300));
+  return form;
+}
+
+// 표시가 날마다 하나씩 늘면 몇 년 뒤 여는 속도와 무료 사용량에 부담이 되므로, 지난달보다 오래된 것은 달마다 하나로 모은다.
+// 그때 것은 화면에서 고칠 수 없으니, 여러 기기가 동시에 모아도 결과가 같다.
+function packRoutines() {
+  const now = new Date();
+  const limit = compact(toKey(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+  const months = new Map();
+  const old = items.filter((i) => /^kept-[^-]+-\d{8}$/.test(i.id) && i.id.slice(-8) < limit);
+  for (const i of old) {
+    const id = i.id.slice(0, -2);
+    if (!months.has(id)) months.set(id, [...(items.find((m) => m.id === id)?.title || '0'.repeat(31))]);
+    months.get(id)[i.id.slice(-2) - 1] = '1';
+  }
+  if (old.length) commit([...months].map(([id, days]) => ({ id, title: days.join(''), due: '', done: true, created: 0 })), old, false);
+}
+
 // ── 일기 ──
 
 // 항목 하나에는 200자까지만 저장할 수 있어서(firestore.rules) 일기를 여러 조각으로 나눠 저장한다.
@@ -972,6 +1125,7 @@ window.todoApp = {
     const changed = waiting || fingerprint(list) !== fingerprint(items);
     items = list;
     waiting = false;
+    if (!fromCache) packRoutines();
     saveCache();
     if (changed && !editing && !dragging) render(); // 수정하거나 끄는 중이면 끝난 뒤 반영한다
   },

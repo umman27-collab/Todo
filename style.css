@@ -194,6 +194,26 @@ li input[type=text] { flex-basis: 100%; }
 .delete { margin-right: auto; color: var(--late); }
 .empty { padding: 1.5rem 0; color: var(--muted); }
 
+/* 매일 루틴 */
+#routines { margin-bottom: 1.5rem; }
+#routines .head { margin-top: -.6rem; }
+#routine-first { display: block; width: 100%; border: 1.5px dashed color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 1.1rem; color: var(--accent); font-weight: 600; }
+#routines .head .plain { color: var(--accent); font-weight: 600; }
+#routines .kept b { color: var(--accent); font-weight: 600; }
+.week { flex: none; display: flex; gap: 3px; padding-left: .25rem; }
+.week i { width: .45rem; height: 1.1rem; border-radius: .25rem; background: color-mix(in srgb, var(--muted) 20%, transparent); }
+.week i.on { background: var(--glow); }
+.week i:last-child:not(.on) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+li form.line { flex-wrap: nowrap; }
+li form.line input { flex: 1; }
+li form p { flex-basis: 100%; color: var(--muted); font-size: .875rem; }
+.days { flex: 1 1 100%; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; }
+.days label { position: relative; display: grid; cursor: pointer; }
+.days input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.days span { display: grid; place-content: center; justify-items: center; min-height: 3rem; border-radius: .8rem; line-height: 1.25; background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.days input:checked + span { background: var(--button); color: var(--on-accent); font-weight: 700; }
+.days input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 /* 캘린더 */
 .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: .5rem 0 1.5rem; }
 .weekday { padding-bottom: .4rem; text-align: center; font-size: .875rem; color: var(--muted); }
