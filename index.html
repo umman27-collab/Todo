@@ -20,7 +20,6 @@
     <button type="button" class="plain" id="motto-add">항상 기억할 말을 적어보세요</button>
   </section>
   <section class="page" id="tasks" aria-label="할 일">
-    <div id="routines"></div>
     <div id="agenda"></div>
     <h2 class="wide">할 일</h2>
     <form id="add">
@@ -42,12 +41,16 @@
     <div class="head" id="diary-head"><h3><label for="diary">일기</label></h3><span id="diary-status" role="status"></span></div>
     <textarea id="diary" maxlength="5000" placeholder="이 날의 일기를 적어보세요. 저절로 저장돼요."></textarea>
   </section>
+  <section class="page" id="routine" aria-label="루틴">
+    <div id="routines"></div>
+  </section>
 </main>
 <p id="warning" role="alert" hidden></p>
 <nav aria-label="화면">
   <button type="button" data-tab="board" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15.5L12 16l-6.5 4.5V5A1.5 1.5 0 0 1 7 3.5z"/></svg>기억할 말</button>
   <button type="button" data-tab="tasks" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.7"/><path d="M8.2 12.3l2.7 2.7 5-5.6"/></svg>할 일 <span></span></button>
   <button type="button" data-tab="calendar" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.7" y="5" width="16.6" height="15.3" rx="3"/><path d="M3.7 10h16.6M8.3 3v4M15.7 3v4"/></svg>일정 <span></span></button>
+  <button type="button" data-tab="routine" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 11V9.5a4 4 0 0 1 4-4h10M15.5 2.5l3 3-3 3M19.5 13v1.5a4 4 0 0 1-4 4h-10M8.5 21.5l-3-3 3-3"/></svg>루틴 <span></span></button>
 </nav>
 <div id="toast" role="status" hidden><span></span><button type="button">되돌리기</button></div>
 <script src="holidays.js"></script>
