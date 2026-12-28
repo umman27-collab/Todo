@@ -224,6 +224,8 @@ function renderAgenda(today) {
   $('#agenda').replaceChildren(...parts);
 }
 
+let doneOpen = false; // 완료한 일은 접어 두고, 펼쳤을 때만 보여 준다
+
 function renderTasks() {
   const open = openTasks();
   const done = items.filter((i) => isTask(i) && i.done).sort((a, b) => b.created - a.created);
@@ -232,10 +234,16 @@ function renderTasks() {
   else if (open.length) parts.push(el('ul', { className: 'open' }, ...open.map((i) => row(i, open.length > 1))));
   else parts.push(el('p', { className: 'empty' }, done.length ? '모두 끝냈어요' : '아직 할 일이 없어요. 위에 첫 번째 할 일을 적어보세요.'));
   if (done.length) {
-    parts.push(
-      el('div', { className: 'head' }, el('h3', {}, `완료 ${done.length}`),
-        el('button', { type: 'button', className: 'plain', onclick: () => remove(done) }, '모두 삭제')),
-      el('ul', { className: 'done' }, ...done.map((i) => row(i))));
+    const toggle = el('button', { type: 'button', className: 'plain', id: 'done-toggle', ariaLabel: `완료한 일 ${doneOpen ? '접기' : '펼치기'}`, onclick: () => {
+      doneOpen = !doneOpen;
+      editing = null;
+      render();
+      $('#done-toggle')?.focus({ preventScroll: true });
+    } }, doneOpen ? '접기' : '펼치기');
+    toggle.setAttribute('aria-expanded', String(doneOpen));
+    parts.push(el('div', { className: 'head' }, el('h3', {}, `완료 ${done.length}`),
+      el('div', {}, ...(doneOpen ? [el('button', { type: 'button', className: 'plain', onclick: () => remove(done) }, '모두 삭제')] : []), toggle)));
+    if (doneOpen) parts.push(el('ul', { className: 'done' }, ...done.map((i) => row(i))));
   }
   $('#task-list').replaceChildren(...parts);
 }
