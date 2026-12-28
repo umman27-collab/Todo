@@ -123,7 +123,7 @@ input[type=text] { flex: 1; min-width: 0; }
 
 /* 목록 */
 .head { display: flex; justify-content: space-between; align-items: center; }
-#task-list .head { margin-top: 1.5rem; }
+#agenda:not(:empty), #done-list { margin-top: 1.5rem; }
 #task-list, #event-list { margin-top: 1rem; }
 h3.late { color: var(--late); }
 #event-list h3, #agenda ul + h3 { margin-top: 1.5rem; }
@@ -195,8 +195,8 @@ li input[type=text] { flex-basis: 100%; }
 .empty { padding: 1.5rem 0; color: var(--muted); }
 
 /* 루틴 */
-#routines { margin-bottom: 1.5rem; }
-#routines .head { margin-top: -.6rem; min-height: 2.75rem; }
+#routines { margin-top: 1.5rem; }
+#routines .head { min-height: 2.75rem; }
 #routines .head .plain { color: var(--accent); font-weight: 600; }
 #routines h4 { margin: 1rem 0 .5rem; color: var(--muted); font-weight: 600; }
 #routines ul + ul { margin-top: .75rem; }

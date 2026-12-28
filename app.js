@@ -213,14 +213,13 @@ $('#motto-add').onclick = () => editMotto(NEW_MOTTO);
 
 // ── 할 일 ──
 
-// 휴대폰에서 할 일만 봐도 놓치지 않게 지난 일정과 오늘 일정을 맨 위에 보인다. 넓은 화면은 캘린더가 옆에 있어 숨긴다.
+// 휴대폰에서 할 일만 봐도 놓치지 않게 지난 일정과 오늘 일정을 함께 보인다. 넓은 화면은 캘린더가 옆에 있어 숨긴다.
 function renderAgenda(today) {
   const late = lateEvents(today);
   const now = eventsOn(today);
   const parts = [];
   if (late.length) parts.push(el('h3', { className: 'late' }, `지난 일정 ${late.length}`), el('ul', { className: 'late' }, ...late.map((i) => row(i, false, true))));
   if (now.length) parts.push(el('h3', {}, `오늘 일정 ${now.length}`), el('ul', {}, ...now.map((i) => row(i))));
-  if (parts.length || items.some((i) => i.id.startsWith('routine-'))) parts.push(el('h3', {}, '할 일'));
   $('#agenda').replaceChildren(...parts);
 }
 
@@ -233,6 +232,9 @@ function renderTasks() {
   if (waiting && !items.length) parts.push(el('p', { className: 'empty' }, '불러오는 중이에요…'));
   else if (open.length) parts.push(el('ul', { className: 'open' }, ...open.map((i) => row(i, open.length > 1))));
   else parts.push(el('p', { className: 'empty' }, done.length ? '모두 끝냈어요' : '아직 할 일이 없어요. 위에 첫 번째 할 일을 적어보세요.'));
+  $('#task-list').replaceChildren(...parts);
+
+  const doneParts = [];
   if (done.length) {
     const toggle = el('button', { type: 'button', className: 'plain', id: 'done-toggle', ariaLabel: `완료한 일 ${doneOpen ? '접기' : '펼치기'}`, onclick: () => {
       doneOpen = !doneOpen;
@@ -241,11 +243,11 @@ function renderTasks() {
       $('#done-toggle')?.focus({ preventScroll: true });
     } }, doneOpen ? '접기' : '펼치기');
     toggle.setAttribute('aria-expanded', String(doneOpen));
-    parts.push(el('div', { className: 'head' }, el('h3', {}, `완료 ${done.length}`),
+    doneParts.push(el('div', { className: 'head' }, el('h3', {}, `완료 ${done.length}`),
       el('div', {}, ...(doneOpen ? [el('button', { type: 'button', className: 'plain', onclick: () => remove(done) }, '모두 삭제')] : []), toggle)));
-    if (doneOpen) parts.push(el('ul', { className: 'done' }, ...done.map((i) => row(i))));
+    if (doneOpen) doneParts.push(el('ul', { className: 'done' }, ...done.map((i) => row(i))));
   }
-  $('#task-list').replaceChildren(...parts);
+  $('#done-list').replaceChildren(...doneParts);
 }
 
 const DONE = '완료했어요';
